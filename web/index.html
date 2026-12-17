@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full w-full overflow-hidden overflow-x-hidden">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TimeTag Studio</title>
+    <link rel="icon" type="image/svg+xml" href="/icons/Selection.svg">
+    <link rel="alternate icon" type="image/x-icon" href="/icons/app_icon.ico">
+    
+    <!-- Kill PyWebView WinForms native object introspection in JS -->
+    <script>
+        try { delete window.native; } catch(e){}
+    </script>
+
+    <!-- Google Fonts: Outfit & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome 6 Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        m3bg: '#0D0E12',
+                        m3card: 'rgba(22, 23, 30, 0.85)',
+                        m3cardHover: 'rgba(32, 34, 44, 0.95)',
+                        m3border: '#262835',
+                        m3primary: '#A8C7FA',
+                        m3purple: '#D0BCFF',
+                        m3btn: '#3B68B6',
+                        m3btnHover: '#4A78C8',
+                    },
+                    fontFamily: {
+                        outfit: ['Outfit', 'sans-serif'],
+                        inter: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-m3bg text-slate-100 h-screen max-h-screen w-full max-w-full flex flex-col p-2 sm:p-2.5 md:p-3 overflow-hidden overflow-x-hidden select-none font-inter box-border m-0">
+    <div class="flex flex-col flex-1 gap-2 min-h-0 min-w-0 h-full max-h-full w-full max-w-full overflow-hidden overflow-x-hidden">
+        <!-- Main Splitter Workspace (Left Panel extends to Top, Splitter, Right Workspace) -->
+        <div class="workspace-splitter flex flex-1 gap-2 min-h-0 min-w-0 w-full max-w-full overflow-hidden overflow-x-hidden relative">
+            
+            <!-- Left Tag Panel (Full Height to Top, No Redundant Title, Larger Artwork) -->
+            <aside class="tag-panel card min-w-[280px] max-w-[600px] shrink-0 flex flex-col gap-1.5 sm:gap-2 min-h-0 h-full bg-m3card backdrop-blur-2xl border border-m3border rounded-xl p-2.5 sm:p-3 shadow-xl overflow-hidden overflow-x-hidden relative" style="width: 350px; left: 0; transform: none;">
+                
+                <!-- Ambient Blurred Artwork Background Layer -->
+                <div id="tagPanelBlurredBg" class="tag-panel-blurred-bg pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-xl transition-all duration-700 opacity-0">
+                    <div id="tagPanelBlurredImg" class="tag-panel-blurred-img absolute inset-0 bg-cover bg-center"></div>
+                    <div class="tag-panel-blurred-overlay absolute inset-0"></div>
+                </div>
+
+                <!-- Cover Art Box & Actions (Larger Cover Artwork, No Title clutter) -->
+                <div class="cover-box-container shrink-0 flex items-stretch gap-3 pb-2 border-b border-m3border relative z-10">
+                    <div id="coverBox" class="cover-box w-32 h-32 sm:w-36 sm:h-36 aspect-square border-2 border-dashed border-m3border hover:border-blue-400 rounded-xl bg-slate-950/80 flex justify-center items-center overflow-hidden cursor-pointer shadow-inner relative group transition-all shrink-0" title="Drop cover from disk or Chrome tab, paste from clipboard (Ctrl+V), or click to replace">
+                        <img id="coverPreview" src="" alt="Cover Art" class="w-full h-full object-cover hidden">
+                        <div id="coverPlaceholder" class="cover-placeholder flex flex-col items-center gap-1.5 text-slate-400 group-hover:text-blue-300 transition-colors">
+                            <svg class="w-7 h-7 text-slate-500 group-hover:text-blue-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                            </svg>
+                            <span class="placeholder-text text-[10px] font-semibold tracking-wide">Drop Cover</span>
+                        </div>
+                    </div>
+                    <div class="flex flex-col justify-between py-1 gap-1.5 flex-1 min-w-0">
+                        <div class="flex flex-col gap-0.5 min-w-0">
+                            <span class="text-[10.5px] font-bold text-slate-200 tracking-wider uppercase">Cover Artwork</span>
+                            <div id="coverInfoBadge" class="text-[9.5px] text-blue-300/90 font-mono font-medium truncate bg-slate-900/80 border border-slate-700/60 px-1.5 py-0.5 rounded leading-tight" title="Cover dimensions and format">JPEG &lt; 700KB</div>
+                        </div>
+                        <div class="flex flex-col gap-1.5 w-full mt-auto">
+                            <button type="button" id="btnReplaceCover" tabindex="-1" class="btn btn-sm text-[10.5px] py-1.5 px-2 flex items-center justify-center gap-1.5 rounded-md w-full truncate shadow-sm">
+                                <i class="fa-solid fa-image text-blue-400 text-xs"></i> Replace
+                            </button>
+                            <button type="button" id="btnOptimizeCover" tabindex="-1" class="btn btn-sm text-[10.5px] py-1.5 px-2 flex items-center justify-center gap-1.5 text-emerald-300 hover:text-white rounded-md w-full truncate shadow-sm" title="Optimize to max 1400x1400 JPEG < 700KB">
+                                <i class="fa-solid fa-bolt text-emerald-400 text-xs"></i> Optimize
+                            </button>
+                        </div>
+                        <input type="file" id="coverFileInput" accept="image/*" class="hidden">
+                    </div>
+                </div>
+
+                <!-- Scrollable Form Fields (Strictly no horizontal scrollbar) -->
+                <div class="form-scroll-area flex-1 overflow-y-auto overflow-x-hidden flex flex-col gap-1.5 sm:gap-2 pr-1 min-h-0 relative z-10">
+                    
+                    <div class="form-group flex flex-col gap-0.5">
+                        <div class="flex justify-between items-center">
+                            <label class="field-label text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                                <svg class="w-3 h-3 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg> Title
+                            </label>
+                            <button type="button" id="btnFixTitleCapField" tabindex="-1" class="text-[10px] text-sky-400 hover:text-sky-300 flex items-center gap-1 font-semibold hover:underline" title="Fix Title Capitalize (with exceptions)">
+                                <i class="fa-solid fa-font text-[9px]"></i> Fix Case
+                            </button>
+                        </div>
+                        <input type="text" id="tagTitle" placeholder="Enter Title..." class="input-m3 w-full min-w-0">
+                    </div>
+
+                    <!-- Dynamic Multi-Line Artist -->
+                    <div class="form-group flex flex-col gap-0.5">
+                        <div class="dynamic-header flex justify-between items-center">
+                            <label class="field-label text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                                <svg class="w-3 h-3 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg> Artist
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="btnFixArtistCapField" tabindex="-1" class="text-[10px] text-sky-400 hover:text-sky-300 flex items-center gap-1 font-semibold hover:underline" title="Fix Artist Capitalize (with exceptions)">
+                                    <i class="fa-solid fa-font text-[9px]"></i> Fix Case
+                                </button>
+                                <button type="button" id="btnAddArtist" tabindex="-1" class="icon-btn-add" title="Add Artist Name Line (Ctrl++)">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="artistInputsContainer" class="dynamic-inputs-container flex flex-col gap-1"></div>
+                    </div>
+
+                    <!-- Dynamic Multi-Line Album Artist -->
+                    <div class="form-group flex flex-col gap-0.5">
+                        <div class="dynamic-header flex justify-between items-center">
+                            <label class="field-label text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                                <svg class="w-3 h-3 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg> Album Artist
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="btnFixAlbumArtistCapField" tabindex="-1" class="text-[10px] text-sky-400 hover:text-sky-300 flex items-center gap-1 font-semibold hover:underline" title="Fix Album Artist Capitalize (with exceptions)">
+                                    <i class="fa-solid fa-font text-[9px]"></i> Fix Case
+                                </button>
+                                <button type="button" id="btnAddAlbumArtist" tabindex="-1" class="icon-btn-add" title="Add Album Artist Name Line (Ctrl++)">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="albumArtistInputsContainer" class="dynamic-inputs-container flex flex-col gap-1"></div>
+                    </div>
+
+                    <div class="form-group flex flex-col gap-0.5">
+                        <div class="flex justify-between items-center">
+                            <label class="field-label text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                                <svg class="w-3 h-3 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path></svg> Album
+                            </label>
+                            <button type="button" id="btnFixAlbumCapField" tabindex="-1" class="text-[10px] text-sky-400 hover:text-sky-300 flex items-center gap-1 font-semibold hover:underline" title="Fix Album Capitalize (with exceptions)">
+                                <i class="fa-solid fa-font text-[9px]"></i> Fix Case
+                            </button>
+                        </div>
+                        <input type="text" id="tagAlbum" placeholder="Enter Album..." class="input-m3 w-full min-w-0">
+                    </div>
+
+                    <div class="form-row flex gap-2 w-full min-w-0">
+                        <div class="form-group flex-1 min-w-0 flex flex-col gap-0.5" style="flex: 1 1 50%; min-width: 0;">
+                            <label class="field-label text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                                <svg class="w-3 h-3 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg> Year
+                            </label>
+                            <input type="text" id="tagYear" placeholder="Year..." class="input-m3 w-full min-w-0">
+                        </div>
+                        <div class="form-group flex-1 min-w-0 flex flex-col gap-0.5" style="flex: 1 1 50%; min-width: 0;">
+                            <label class="field-label text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                                <svg class="w-3 h-3 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14"></path></svg> Track
+                            </label>
+                            <input type="text" id="tagTrack" placeholder="Track..." class="input-m3 w-full min-w-0">
+                        </div>
+                    </div>
+
+                    <!-- Dynamic Multi-Line Genre (With Datalist Autocomplete) -->
+                    <div class="form-group flex flex-col gap-0.5">
+                        <div class="dynamic-header flex justify-between items-center">
+                            <label class="field-label text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                                <svg class="w-3 h-3 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg> Genre (Standard Tag)
+                            </label>
+                            <button type="button" id="btnAddGenre" tabindex="-1" class="icon-btn-add" title="Add Genre Line (Ctrl++)">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                            </button>
+                        </div>
+                        <div id="genreInputsContainer" class="dynamic-inputs-container flex flex-col gap-1"></div>
+                    </div>
+
+                    <!-- Complete TagGenre Library Badges & Comment Section -->
+                    <div class="form-group flex flex-col gap-1.5 p-2 sm:p-2.5 rounded-xl bg-slate-950/90 border border-m3border flex-1 min-h-[160px]">
+                        <div class="flex items-center justify-between shrink-0">
+                            <div class="flex items-center gap-1.5">
+                                <i class="fa-solid fa-layer-group text-indigo-400 text-xs"></i>
+                                <label class="field-label text-[11px] font-bold text-slate-200">Comment / My Genres</label>
+                                <span id="genreCatalogCount" class="text-[9.5px] text-slate-400 font-mono">(36)</span>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button type="button" id="btnToggleExtendedComment" tabindex="-1" class="px-2 py-0.5 rounded text-[10px] font-bold border transition-all bg-slate-800 text-slate-300 border-slate-700 hover:text-white" title="Toggle '+ Extended' on comment">
+                                    + Extended
+                                </button>
+                                <button type="button" id="btnClearComment" tabindex="-1" class="px-1.5 py-0.5 rounded text-[10px] text-slate-400 hover:text-rose-300" title="Clear comment">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Genre Search Filter -->
+                        <div class="relative shrink-0">
+                            <input type="text" id="genreSearchFilter" placeholder="Type to filter genres..." class="input-m3 w-full text-[10.5px] py-1 pl-6">
+                            <i class="fa-solid fa-magnifying-glass absolute left-2 top-2 text-[10px] text-slate-400"></i>
+                        </div>
+
+                        <!-- Full 35 TagGenre Badges Grid (All Visible in 1 View) -->
+                        <div class="flex flex-wrap gap-1 overflow-y-auto flex-1 min-h-[90px] max-h-[220px] content-start pr-1" id="allGenreChipsContainer">
+                            <!-- Populated dynamically -->
+                        </div>
+
+                        <!-- Final Comment Input -->
+                        <div class="flex flex-col gap-0.5 pt-1 border-t border-slate-800 shrink-0">
+                            <span class="text-[10px] font-semibold text-slate-400">Comment Value:</span>
+                            <input type="text" id="tagComment" placeholder="Comment (e.g. FutureHouse Extended)..." class="input-m3 font-mono text-[11px] w-full min-w-0">
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Panel Splitter -->
+            <div id="panelSplitter" class="panel-splitter" title="Drag to resize panel"></div>
+
+            <!-- Right Workspace Area -->
+            <main class="main-content flex-1 flex flex-col gap-2 min-w-0 min-h-0 h-full overflow-hidden">
+                
+                <!-- Action Toolbar (Aligned with Table) -->
+                <header class="header-bar shrink-0 flex justify-between items-center bg-m3card backdrop-blur-2xl border border-m3border rounded-xl px-2.5 py-1.5 shadow-lg gap-2 relative z-30 min-w-0">
+                    <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-wrap">
+                        <div class="flex items-center gap-1 border-r border-slate-700/60 pr-1.5 mr-0.5 shrink-0">
+                            <button id="btnUndo" class="btn btn-secondary p-1.5 w-7 h-7 flex items-center justify-center text-xs text-slate-300 hover:text-white rounded-lg disabled:opacity-35 disabled:cursor-not-allowed transition-all" title="Undo last action (Ctrl+Z)" disabled>
+                                <i class="fa-solid fa-rotate-left text-xs text-blue-400"></i>
+                            </button>
+                            <button id="btnRedo" class="btn btn-secondary p-1.5 w-7 h-7 flex items-center justify-center text-xs text-slate-300 hover:text-white rounded-lg disabled:opacity-35 disabled:cursor-not-allowed transition-all" title="Redo last action (Ctrl+Y)" disabled>
+                                <i class="fa-solid fa-rotate-right text-xs text-blue-400"></i>
+                            </button>
+                        </div>
+
+                        <button id="btnSaveTags" class="btn btn-save-clean p-1.5 w-7 h-7 flex items-center justify-center text-xs rounded-lg transition-all" title="Save tags to selected tracks (Ctrl+S)">
+                            <i class="fa-solid fa-floppy-disk text-xs"></i>
+                        </button>
+
+                        <button id="btnFnToTag" class="btn flex items-center gap-1.5 px-2 sm:px-2.5 py-1 text-xs text-amber-300 hover:text-amber-200 border-amber-500/30 hover:border-amber-400 rounded-lg" title="Parse Artist &amp; Title from filename">
+                            <i class="fa-solid fa-wand-magic-sparkles text-amber-400 text-xs"></i>
+                            <span>Filename to Tags</span>
+                        </button>
+
+                        <!-- Magic Fix Split Button & Submenu -->
+                        <div class="relative inline-flex items-stretch rounded-lg shadow-sm" id="magicFixControlGroup">
+                            <button id="btnMagicFix" class="btn flex items-center gap-1.5 px-2 sm:px-2.5 py-1 text-xs text-fuchsia-300 hover:text-fuchsia-200 border-fuchsia-500/40 hover:border-fuchsia-400 bg-fuchsia-950/40 rounded-l-lg border-r-0 font-bold" title="Run Intelligent Auto-Fix on Selected (Ctrl+Shift+F)">
+                                <i class="fa-solid fa-wand-magic-sparkles text-fuchsia-400 text-xs animate-pulse"></i>
+                                <span>Smart Fix</span>
+                            </button>
+                            <button id="btnMagicFixMenuToggle" class="btn px-2 py-1 text-xs text-fuchsia-300 hover:text-fuchsia-200 border-fuchsia-500/40 hover:border-fuchsia-400 bg-fuchsia-950/40 rounded-r-lg" title="Smart Fix Actions Menu">
+                                <i class="fa-solid fa-chevron-down text-[10px]"></i>
+                            </button>
+
+                            <!-- Smart Fix Submenu Popover -->
+                            <div id="magicFixSubmenu" class="context-menu absolute left-0 top-full mt-1.5 bg-slate-900/95 backdrop-blur-2xl border border-slate-700/80 rounded-xl shadow-2xl py-1.5 z-50 hidden text-xs min-w-[280px]">
+                                <div class="px-3 py-1 text-[10px] font-bold text-fuchsia-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between">
+                                    <span>Smart Tag Magic</span>
+                                    <i class="fa-solid fa-sparkles text-[10px] text-fuchsia-400"></i>
+                                </div>
+                                <button class="magic-action-option flex items-center gap-2.5 px-3 py-2 w-full text-left hover:bg-fuchsia-600/25 hover:text-white transition-colors" data-magic-action="all">
+                                    <i class="fa-solid fa-bolt text-fuchsia-400 w-4 text-center"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-bold text-slate-100">⚡ Full Smart Fix</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">Title [Label] → TPUB, Multi-Artist, Album, Junk Stripped, Cover Opt</span>
+                                    </div>
+                                </button>
+                                <div class="h-px bg-slate-800 my-1"></div>
+                                <button class="magic-action-option flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-sky-600/20 hover:text-white transition-colors" data-magic-action="fix_title_capitalize">
+                                    <i class="fa-solid fa-font text-sky-400 w-4 text-center"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-semibold text-slate-200">🔤 Fix Title Capitalize</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">Preserves EDMMARO, YuB, GIORGIONE &amp; acronyms</span>
+                                    </div>
+                                </button>
+                                <button class="magic-action-option flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-fuchsia-600/20 hover:text-white transition-colors" data-magic-action="extract_publisher">
+                                    <i class="fa-solid fa-tag text-amber-400 w-4 text-center"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-semibold text-slate-200">🏷️ Extract [Label] from Title → Publisher</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">e.g. "Track [Spinnin]" → TPUB="Spinnin"</span>
+                                    </div>
+                                </button>
+                                <button class="magic-action-option flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-fuchsia-600/20 hover:text-white transition-colors" data-magic-action="format_artists">
+                                    <i class="fa-solid fa-user-group text-purple-400 w-4 text-center"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-semibold text-slate-200">👥 Split Artists &amp; Sync Album Artist</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">Split &amp;, feat., vs., x → Multi-Value Tag &amp; TPE2</span>
+                                    </div>
+                                </button>
+                                <button class="magic-action-option flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-fuchsia-600/20 hover:text-white transition-colors" data-magic-action="fix_mashups">
+                                    <i class="fa-solid fa-record-vinyl text-rose-400 w-4 text-center"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-semibold text-slate-200">🎛️ Fix Mashups &amp; Bootlegs</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">Mash-Up/Edit → Mashup &amp; Album Artist → Creators</span>
+                                    </div>
+                                </button>
+                                <button class="magic-action-option flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-fuchsia-600/20 hover:text-white transition-colors" data-magic-action="title_to_album">
+                                    <i class="fa-solid fa-compact-disc text-pink-400 w-4 text-center"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-semibold text-slate-200">💿 Title → Clean Album Tag</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">Strip (Remix) / - Extended Mix from Title → Album</span>
+                                    </div>
+                                </button>
+                                <button class="magic-action-option flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-fuchsia-600/20 hover:text-white transition-colors" data-magic-action="strip_junk">
+                                    <i class="fa-solid fa-broom text-cyan-400 w-4 text-center"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-semibold text-slate-200">🧹 Strip Junk Tags &amp; Clean Comment</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">Remove Inflyte/links in Comment (keep My Genres) &amp; clutter</span>
+                                    </div>
+                                </button>
+                                <button class="magic-action-option flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-fuchsia-600/20 hover:text-white transition-colors" data-magic-action="smart_track_number">
+                                    <i class="fa-solid fa-list-ol text-amber-300 w-4 text-center"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-semibold text-slate-200">🔢 Smart Track Number</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">Extended → 2/2, Bootleg/Mashup → 1/1, Complete totals</span>
+                                    </div>
+                                </button>
+                                <button class="magic-action-option flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-fuchsia-600/20 hover:text-white transition-colors" data-magic-action="optimize_cover">
+                                    <i class="fa-solid fa-image text-emerald-400 w-4 text-center"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-semibold text-slate-200">🖼️ Optimize Artwork (JPEG ≤ 650KB)</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">Max 1400x1400, Cover_Front (Type 3)</span>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Rename (Tag to Filename) Split Button & Submenu -->
+                        <div class="relative inline-flex items-stretch rounded-lg shadow-sm" id="renameControlGroup">
+                            <button id="btnRenameFiles" class="btn flex items-center gap-1.5 px-2 sm:px-2.5 py-1 text-xs text-emerald-300 hover:text-emerald-200 border-emerald-500/30 hover:border-emerald-400 rounded-l-lg border-r-0" title="Rename selected files based on tags (F2)">
+                                <i class="fa-solid fa-file-pen text-emerald-400 text-xs"></i>
+                                <span>Rename</span>
+                                <span id="badgeRenamePattern" class="text-[9.5px] px-1.5 py-0.2 rounded bg-emerald-950/80 text-emerald-300 font-mono border border-emerald-700/50 hidden md:inline">Artist - Title</span>
+                            </button>
+                            <button id="btnRenameMenuToggle" class="btn px-2 py-1 text-xs text-emerald-300 hover:text-emerald-200 border-emerald-500/30 hover:border-emerald-400 rounded-r-lg" title="Select Renaming Format Pattern">
+                                <i class="fa-solid fa-chevron-down text-[10px]"></i>
+                            </button>
+
+                            <!-- Renaming Format Pattern Submenu Popover -->
+                            <div id="renameSubmenu" class="context-menu absolute left-0 top-full mt-1.5 bg-slate-900/95 backdrop-blur-2xl border border-slate-700/80 rounded-xl shadow-2xl py-1.5 z-50 hidden text-xs min-w-[270px]">
+                                <div class="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between">
+                                    <span>Rename Pattern Format</span>
+                                    <i class="fa-solid fa-gear text-[10px] text-emerald-400"></i>
+                                </div>
+                                <button class="rename-pattern-option flex items-center gap-2.5 px-3 py-2 w-full text-left hover:bg-emerald-600/25 hover:text-white transition-colors" data-pattern="artist_title">
+                                    <i class="fa-solid fa-check w-3.5 text-center text-emerald-400 opacity-100" data-check="artist_title"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-bold text-slate-200">Artist - Title</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">e.g. Sandro Silva - Epic</span>
+                                    </div>
+                                </button>
+                                <button class="rename-pattern-option flex items-center gap-2.5 px-3 py-2 w-full text-left hover:bg-emerald-600/25 hover:text-white transition-colors" data-pattern="all_artists_title">
+                                    <i class="fa-solid fa-check w-3.5 text-center text-emerald-400 opacity-0" data-check="all_artists_title"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-bold text-slate-200">Artist 1, Artist 2, Artist x - Title</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">e.g. Sandro Silva, Quintino - Epic</span>
+                                    </div>
+                                </button>
+                                <button class="rename-pattern-option flex items-center gap-2.5 px-3 py-2 w-full text-left hover:bg-emerald-600/25 hover:text-white transition-colors" data-pattern="track_title">
+                                    <i class="fa-solid fa-check w-3.5 text-center text-emerald-400 opacity-0" data-check="track_title"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-bold text-slate-200">01 - Title</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">e.g. 01 - Epic</span>
+                                    </div>
+                                </button>
+                                <button class="rename-pattern-option flex items-center gap-2.5 px-3 py-2 w-full text-left hover:bg-emerald-600/25 hover:text-white transition-colors" data-pattern="track_artist_title">
+                                    <i class="fa-solid fa-check w-3.5 text-center text-emerald-400 opacity-0" data-check="track_artist_title"></i>
+                                    <div class="flex flex-col">
+                                        <span class="font-bold text-slate-200">01 - Artist - Title</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">e.g. 01 - Sandro Silva - Epic</span>
+                                    </div>
+                                </button>
+                                <div class="h-px bg-slate-800 my-1"></div>
+                                <button id="btnRenameNowFromMenu" class="flex items-center gap-2 px-3 py-1.5 w-full text-left text-emerald-400 hover:bg-emerald-600/30 hover:text-emerald-300 font-bold transition-colors">
+                                    <i class="fa-solid fa-play text-xs w-3.5 text-center"></i>
+                                    <span>Execute Rename on Selected</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button id="btnSpek" class="btn flex items-center gap-1.5 px-2 sm:px-2.5 py-1 text-xs text-purple-300 hover:text-purple-200 border-purple-500/30 hover:border-purple-400 rounded-lg" title="Show acoustic spectrogram (Spek)">
+                            <i class="fa-solid fa-chart-simple text-purple-400 text-xs"></i>
+                            <span>Spek</span>
+                        </button>
+
+                        <button id="btnOpenExtTagsLeft" class="btn flex items-center gap-1.5 px-2 sm:px-2.5 py-1 text-xs text-indigo-300 hover:text-indigo-200 border-indigo-500/30 hover:border-indigo-400 rounded-lg" title="Open complete Extended Tags editor (Alt+T)">
+                            <i class="fa-solid fa-tags text-indigo-400 text-xs"></i>
+                            <span>Extended Tags</span>
+                            <span class="text-[9px] opacity-75 font-mono hidden md:inline">Alt+T</span>
+                        </button>
+
+                        <!-- Auto-Link Toggle -->
+                        <div class="flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/70 shrink-0" title="When active, edits on MP3 or FLAC automatically propagate to companion files">
+                            <i class="fa-solid fa-link text-blue-400 text-xs"></i>
+                            <span class="text-[10.5px] font-bold text-slate-200">Auto-Link</span>
+                            <label class="relative inline-flex items-center cursor-pointer ml-1">
+                                <input type="checkbox" id="chkAutoLink" class="sr-only peer" checked>
+                                <div class="w-7 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-500"></div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button id="btnMircoEasterEgg" type="button" class="mirco-logo-btn p-1.5 rounded-lg hover:bg-slate-800/60 border border-transparent hover:border-slate-700/50 transition-all flex items-center cursor-default" title="TimeTag Studio">
+                            <img src="/icons/Selection.svg" alt="TimeTag Studio" class="w-5 h-5 object-contain drop-shadow pointer-events-none">
+                        </button>
+                        <button id="btnSettings" class="btn btn-secondary p-1.5 w-7 h-7 flex items-center justify-center rounded-lg text-slate-300 hover:text-white" title="Settings">
+                            <i class="fa-solid fa-gear text-xs text-blue-400"></i>
+                        </button>
+                    </div>
+                </header>
+                
+                <!-- Audio Track Table Area -->
+                <section id="tableCardDropArea" class="table-card card flex-1 flex flex-col gap-1.5 min-h-[120px] bg-m3card backdrop-blur-2xl border border-m3border rounded-xl p-2.5 sm:p-3 shadow-2xl transition-all overflow-hidden">
+                    <div class="table-header shrink-0 flex justify-between items-center pb-1">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <h2 class="font-outfit text-xs font-bold text-m3primary flex items-center gap-1.5 sm:gap-2 truncate">
+                                <img id="tableTitleLogo" src="/icons/Selection.svg" alt="TimeTag Studio" class="w-4 h-4 object-contain inline-block drop-shadow shrink-0 cursor-default" title="TimeTag Studio">
+                                <span class="truncate">TimeTag Audio Track Table</span>
+                            </h2>
+                            <span class="text-[10px] text-slate-400 font-medium hidden md:inline truncate">Right-click any row for Extended Tags &amp; Conversion</span>
+                        </div>
+                        <div class="table-actions flex gap-1.5 sm:gap-2 shrink-0">
+                            <!-- Column Chooser Button & Popover -->
+                            <div class="relative inline-block" id="columnMenuControlGroup">
+                                <button id="btnToggleColumnsMenu" class="btn btn-sm flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg text-xs" title="Configure visible table columns">
+                                    <i class="fa-solid fa-table-columns text-blue-400"></i>
+                                    <span>Columns</span>
+                                </button>
+                                <div id="columnChooserMenu" class="context-menu absolute right-0 top-full mt-1.5 bg-slate-900/95 backdrop-blur-2xl border border-slate-700/80 rounded-xl shadow-2xl p-2.5 z-50 hidden text-xs min-w-[250px] sm:min-w-[270px] flex flex-col gap-1.5">
+                                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 pb-1.5 flex items-center justify-between">
+                                        <div class="flex items-center gap-1.5">
+                                            <i class="fa-solid fa-table-columns text-blue-400"></i>
+                                            <span>Columns &amp; Order</span>
+                                        </div>
+                                        <span class="text-[9px] text-blue-400/90 font-normal lowercase tracking-normal">drag or ▲▼</span>
+                                    </div>
+                                    <div id="columnCheckboxesList" class="flex flex-col gap-0.5 max-h-60 overflow-y-auto pr-1">
+                                        <!-- Dynamic checkboxes rendered in app.js -->
+                                    </div>
+                                    <div class="pt-1.5 border-t border-slate-800 flex justify-between items-center">
+                                        <button id="btnResetColumns" class="text-[10px] text-slate-400 hover:text-blue-300 transition-colors">Reset Default</button>
+                                        <button id="btnCloseColumnsMenu" class="btn btn-primary text-[10px] py-0.5 px-2 rounded">Done</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button id="btnAddFiles" class="btn btn-sm flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg text-xs">
+                                <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                <span>Add Files</span>
+                            </button>
+                            <button id="btnAddFolder" class="btn btn-sm flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg text-xs">
+                                <svg class="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h3.93a2 2 0 011.664.89l.812 1.22A2 2 0 0010.07 8H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path></svg>
+                                <span>Add Folder</span>
+                            </button>
+                            <button id="btnClearTable" class="btn btn-sm btn-danger flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg text-xs">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                <span>Clear Table</span>
+                            </button>
+                            <input type="file" id="audioFilesInput" multiple accept=".mp3,.flac,.wav,.m4a,.alac,.aac,.ogg,.opus" class="hidden">
+                        </div>
+                    </div>
+
+                    <div class="table-scroll-container flex-1 overflow-auto border border-m3border rounded-xl bg-slate-950/70 min-h-0" id="tableDropArea">
+                        <table class="mp3tag-table text-left text-xs border-collapse" id="trackTable">
+                            <thead id="trackTableHead">
+                                <tr id="trackTableHeadRow" class="bg-slate-900/90 text-m3primary font-bold sticky top-0 z-10 border-b border-m3border">
+                                    <!-- Dynamic headers with resizers rendered in app.js -->
+                                </tr>
+                            </thead>
+                            <tbody id="trackTableBody" class="divide-y divide-slate-800/50">
+                                <tr class="empty-row">
+                                    <td colspan="14" class="text-center text-slate-400 py-12" id="emptyTableMessage">
+                                        <svg class="w-10 h-10 sm:w-12 sm:h-12 text-slate-600 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                                        No tracks loaded. Drop audio files/folders or click 📂 Add Files.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- Extended Mix Auto-Tagger Group -->
+                <section class="auto-tagger-card card shrink-0 bg-m3card backdrop-blur-2xl border border-m3border rounded-xl p-2 sm:p-2.5 shadow-xl flex flex-col gap-1.5">
+                    <div class="flex justify-between items-center">
+                        <h3 class="font-outfit text-xs font-bold text-m3primary flex items-center gap-2">
+                            <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                            <span>Extended Mix Auto-Tagger</span>
+                            <span class="text-[10px] text-slate-400 font-normal hidden sm:inline">(Automatic Drag &amp; Drop Processing)</span>
+                        </h3>
+                        <button id="btnToggleAutoTagger" class="text-slate-400 hover:text-white text-xs px-1.5 py-0.5 rounded transition-colors" title="Toggle Auto-Tagger Section">
+                            <i class="fa-solid fa-chevron-up text-[10px] transition-transform" id="iconToggleAutoTagger"></i>
+                        </button>
+                    </div>
+                    <div id="autoTaggerBody" class="flex flex-col gap-1.5 transition-all">
+                        <div class="drop-cards-row flex gap-2 sm:gap-3">
+                            <div id="radioDropZone" class="drop-zone-card flex-1 border border-m3border rounded-xl p-2 text-center bg-slate-950/60 hover:border-blue-400 transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5" title="Click to browse or drop MP3 Radio Edit here">
+                                <svg class="w-5 h-5 text-blue-400 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z"></path></svg>
+                                <h4 id="radioZoneTitle" class="font-outfit text-[11px] sm:text-xs font-bold text-m3primary leading-tight">Radio Edit Source</h4>
+                                <p id="radioZoneHint" class="text-[9.5px] sm:text-[10.5px] text-slate-400 leading-tight">Click or drop MP3 Radio Edit here</p>
+                            </div>
+                            <div id="targetDropZone" class="drop-zone-card flex-1 border border-m3border rounded-xl p-2 text-center bg-slate-950/60 hover:border-purple-400 transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5" title="Click to browse or drop Target MP3 / FLAC / WAV files here">
+                                <svg class="w-5 h-5 text-purple-400 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path></svg>
+                                <h4 id="targetZoneTitle" class="font-outfit text-[11px] sm:text-xs font-bold text-m3primary leading-tight">Extended Targets</h4>
+                                <p id="targetZoneHint" class="text-[9.5px] sm:text-[10.5px] text-slate-400 leading-tight">Click or drop Target MP3 / FLAC / WAV</p>
+                            </div>
+                        </div>
+                        <div class="progress-bar-container h-1.5 bg-slate-950 rounded-full overflow-hidden">
+                            <div id="progressBar" class="progress-bar h-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-300" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Modern Waveform Audio Player Floating Bar (Bottom) -->
+                <section class="waveform-player-bar card shrink-0 bg-slate-950/90 backdrop-blur-2xl border border-m3border rounded-xl p-2 sm:p-2.5 flex items-center gap-2 sm:gap-3 shadow-2xl min-w-0 relative overflow-hidden">
+                    
+                    <!-- Ambient Blurred Artwork Background Layer for Mini Player -->
+                    <div id="playerBlurredBg" class="player-blurred-bg pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-xl transition-all duration-700 opacity-0">
+                        <div id="playerBlurredImg" class="player-blurred-img absolute inset-0 bg-cover bg-center"></div>
+                        <div class="player-blurred-overlay absolute inset-0"></div>
+                    </div>
+
+                    <!-- Album Cover & Track Title -->
+                    <div class="flex items-center gap-2 w-36 sm:w-48 lg:w-56 min-w-0 shrink-0 relative z-10">
+                        <img id="playerCoverThumb" src="" alt="Cover" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover bg-slate-900 border border-slate-800 hidden shrink-0">
+                        <div id="playerCoverPlaceholder" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-blue-400 shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path></svg>
+                        </div>
+                        <div class="flex flex-col truncate min-w-0">
+                            <span id="playerTrackTitle" class="text-xs font-bold text-white truncate">No Track Playing</span>
+                            <span id="playerArtistTitle" class="text-[10px] sm:text-[10.5px] text-slate-400 truncate">Select or double-click to play</span>
+                        </div>
+                    </div>
+
+                    <!-- Play / Pause Controls -->
+                    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 relative z-10">
+                        <button id="btnPlayPause" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center shadow-lg shadow-blue-600/40 transition-all cursor-pointer" title="Play / Pause (Space)">
+                            <svg id="iconPlay" class="w-5 h-5 sm:w-6 sm:h-6 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 001.55.83l12-7.5a1 1 0 000-1.66l-12-7.5A1 1 0 007 4.5z"></path></svg>
+                            <svg id="iconPause" class="w-5 h-5 sm:w-6 sm:h-6 fill-current hidden" viewBox="0 0 24 24"><rect x="5.5" y="4" width="4" height="16" rx="1.5"></rect><rect x="14.5" y="4" width="4" height="16" rx="1.5"></rect></svg>
+                        </button>
+                        <button id="btnStop" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-all cursor-pointer shadow-md" title="Stop">
+                            <svg class="w-4 h-4 sm:w-5 sm:h-5 fill-current" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"></rect></svg>
+                        </button>
+                    </div>
+
+                    <!-- Interactive Waveform Seekbar Canvas (Transparent Glass over Ambient Background) -->
+                    <div class="flex-1 min-w-[60px] flex flex-col gap-0.5 relative z-10">
+                        <div class="waveform-container relative w-full h-8 sm:h-9 bg-transparent rounded-lg overflow-hidden cursor-pointer group" id="waveformContainer">
+                            <canvas id="waveformCanvas" class="w-full h-full block"></canvas>
+                            <div id="waveformProgress" class="absolute top-0 left-0 bottom-0 pointer-events-none transition-all duration-75" style="width: 0%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Time & Volume -->
+                    <div class="flex items-center gap-2 sm:gap-3 shrink-0 relative z-10">
+                        <span id="playerTime" class="time-display text-[11px] sm:text-xs text-slate-300 font-mono font-bold w-16 sm:w-20 text-right">0:00 / 0:00</span>
+                        <div class="volume-control flex items-center gap-1 sm:gap-1.5">
+                            <button id="btnVolumeMute" class="p-1 rounded-full text-slate-400 hover:text-white transition-colors cursor-pointer flex items-center justify-center focus:outline-none" title="Mute / Unmute">
+                                <svg id="iconVolumeHigh" class="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+                                <svg id="iconVolumeMuted" class="w-3.5 h-3.5 sm:w-4 sm:h-4 hidden" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.293 7.293a1 1 0 011.414 0L15 8.586l1.293-1.293a1 1 0 111.414 1.414L16.414 10l1.293 1.293a1 1 0 01-1.414 1.414L15 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L13.586 10l-1.293-1.293a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+                            </button>
+                            <input type="range" id="volumeSlider" min="0" max="100" value="80" class="slider vol-slider w-14 sm:w-20" title="Volume: 80%">
+                        </div>
+                    </div>
+                    <audio id="audioElement" class="hidden"></audio>
+                </section>
+            </main>
+        </div>
+
+        <!-- Status Bar with Dynamic Progress Indicator -->
+        <footer class="status-bar shrink-0 px-3 py-1 text-[11px] font-bold text-m3primary flex items-center justify-between gap-3 relative overflow-hidden bg-m3card backdrop-blur-2xl border-t border-m3border rounded-xl">
+            <div class="flex items-center gap-2 truncate">
+                <span id="statusSpinner" class="hidden">
+                    <i class="fa-solid fa-circle-notch fa-spin text-blue-400"></i>
+                </span>
+                <svg id="statusIcon" class="w-3.5 h-3.5 text-blue-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <span id="statusText" class="truncate">TimeTag Studio Ready • Right-click track for Extended Tags &amp; Conversion • Drop files or web images from Chrome</span>
+            </div>
+            <div id="statusProgressContainer" class="hidden flex items-center gap-2 shrink-0">
+                <span id="statusProgressPct" class="text-[10.5px] font-mono text-blue-300 font-semibold">0%</span>
+                <div class="w-32 h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-700 shadow-inner">
+                    <div id="statusBarProgress" class="h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-400 rounded-full transition-all duration-200" style="width: 0%;"></div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Right-Click Context Menu for Track Table Rows -->
+    <div id="tableContextMenu" class="context-menu fixed bg-slate-900/95 backdrop-blur-2xl border border-slate-700/80 rounded-xl shadow-2xl py-1.5 z-50 hidden text-xs min-w-[230px]">
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-fuchsia-600/30 hover:text-white transition-colors text-fuchsia-300 font-bold" data-action="smart-fix">
+            <i class="fa-solid fa-wand-magic-sparkles text-fuchsia-400 w-4 text-center"></i>
+            <span class="flex-1">Smart Fix Tags (01-Fixtag)</span>
+            <span class="text-[10px] text-fuchsia-400/80 font-mono">Magic</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-sky-600/30 hover:text-white transition-colors text-sky-300 font-semibold" data-action="fix-title-capitalize">
+            <i class="fa-solid fa-font text-sky-400 w-4 text-center"></i>
+            <span class="flex-1 font-semibold">Fix Title Capitalize</span>
+            <span class="text-[10px] text-sky-400/80 font-mono">Case</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors" data-action="extended-tags">
+            <i class="fa-solid fa-tags text-blue-400 w-4 text-center"></i>
+            <span class="flex-1 font-semibold">Extended Tags...</span>
+            <span class="text-[10px] text-slate-400 font-mono">Alt+T</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors" data-action="sync-paired">
+            <i class="fa-solid fa-link text-purple-400 w-4 text-center"></i>
+            <span class="flex-1 font-semibold">Sync with Paired File</span>
+            <span class="text-[10px] text-slate-400 font-mono">MP3 ↔ FLAC</span>
+        </button>
+        <div class="h-px bg-slate-800 my-1"></div>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors" data-action="play">
+            <i class="fa-solid fa-play text-emerald-400 w-4 text-center"></i>
+            <span class="flex-1">Play Track</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors" data-action="spek">
+            <i class="fa-solid fa-chart-simple text-purple-400 w-4 text-center"></i>
+            <span class="flex-1">Show Spectrogram (Spek)</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors" data-action="set-radio">
+            <i class="fa-solid fa-radio text-amber-400 w-4 text-center"></i>
+            <span class="flex-1">Set as Radio Source</span>
+        </button>
+        <div class="h-px bg-slate-800 my-1"></div>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors text-blue-300" data-action="convert-mp3">
+            <i class="fa-solid fa-arrows-rotate text-blue-400 w-4 text-center"></i>
+            <span class="flex-1 font-semibold">Convert to MP3 (320k)</span>
+            <span class="text-[10px] text-slate-400 font-mono">FFmpeg</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-purple-600/30 hover:text-white transition-colors text-purple-300" data-action="convert-flac">
+            <i class="fa-solid fa-arrows-rotate text-purple-400 w-4 text-center"></i>
+            <span class="flex-1 font-semibold">Convert to FLAC</span>
+            <span class="text-[10px] text-slate-400 font-mono">FFmpeg</span>
+        </button>
+        <div class="h-px bg-slate-800 my-1"></div>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-emerald-600/30 hover:text-emerald-200 transition-colors text-emerald-300" data-action="rename-files">
+            <i class="fa-solid fa-file-pen text-emerald-400 w-4 text-center"></i>
+            <span class="flex-1 font-semibold">Rename File (Tag to Filename)</span>
+            <span class="text-[10px] text-slate-400 font-mono">F2</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors" data-action="fn-to-tag">
+            <i class="fa-solid fa-wand-magic-sparkles text-cyan-400 w-4 text-center"></i>
+            <span class="flex-1">Fill from Filename</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors" data-action="copy-tags">
+            <i class="fa-solid fa-copy text-slate-300 w-4 text-center"></i>
+            <span class="flex-1">Copy Tags</span>
+            <span class="text-[10px] text-slate-400 font-mono">Ctrl+C</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors" data-action="paste-tags">
+            <i class="fa-solid fa-paste text-slate-300 w-4 text-center"></i>
+            <span class="flex-1">Paste Tags</span>
+            <span class="text-[10px] text-slate-400 font-mono">Ctrl+V</span>
+        </button>
+        <div class="h-px bg-slate-800 my-1"></div>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-rose-600/30 hover:text-rose-200 transition-colors text-rose-300" data-action="remove">
+            <i class="fa-solid fa-trash-can w-4 text-center"></i>
+            <span class="flex-1">Remove from Table</span>
+            <span class="text-[10px] text-slate-400 font-mono">Del</span>
+        </button>
+    </div>
+
+    <!-- Right-Click Context Menu for Cover Art Box -->
+    <div id="coverContextMenu" class="context-menu fixed bg-slate-900/95 backdrop-blur-2xl border border-slate-700/80 rounded-xl shadow-2xl py-1.5 z-50 hidden text-xs min-w-[210px]">
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-emerald-600/30 hover:text-white transition-colors text-emerald-300" data-cover-action="optimize">
+            <i class="fa-solid fa-bolt text-emerald-400 w-4 text-center"></i>
+            <span class="flex-1 font-semibold">Optimize Artwork</span>
+            <span class="text-[9.5px] text-slate-400 font-mono">&lt;700KB</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-rose-600/30 hover:text-white transition-colors text-rose-300" data-cover-action="apple-music">
+            <i class="fa-brands fa-apple text-rose-400 w-4 text-center text-sm"></i>
+            <span class="flex-1 font-semibold">Search Apple Music...</span>
+            <span class="text-[9.5px] text-rose-300/80 font-mono">NZ</span>
+        </button>
+        <div class="h-px bg-slate-800 my-1"></div>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors" data-cover-action="replace">
+            <i class="fa-solid fa-folder-open text-blue-400 w-4 text-center"></i>
+            <span class="flex-1">Choose / Replace...</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors" data-cover-action="copy">
+            <i class="fa-solid fa-copy text-slate-300 w-4 text-center"></i>
+            <span class="flex-1">Copy Image</span>
+        </button>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-blue-600/30 hover:text-white transition-colors" data-cover-action="export">
+            <i class="fa-solid fa-floppy-disk text-cyan-400 w-4 text-center"></i>
+            <span class="flex-1">Save / Export Image...</span>
+        </button>
+        <div class="h-px bg-slate-800 my-1"></div>
+        <button class="ctx-item flex items-center gap-2.5 px-3 py-1.5 w-full text-left hover:bg-rose-600/30 hover:text-rose-200 transition-colors text-rose-300" data-cover-action="remove">
+            <i class="fa-solid fa-trash-can w-4 text-center"></i>
+            <span class="flex-1">Remove Artwork</span>
+        </button>
+    </div>
+
+    <!-- Mp3tag Style Extended Tags Modal Dialog -->
+    <div id="extendedTagsModal" class="modal fixed inset-0 bg-black/85 backdrop-blur-md flex justify-center items-center z-50 hidden p-3 sm:p-5">
+        <div class="extended-tags-window w-[96vw] max-w-[1150px] h-[88vh] max-h-[92vh] bg-[#16171d] border border-[#2e303d] rounded-2xl flex flex-col shadow-2xl overflow-hidden">
+            
+            <!-- Window Titlebar -->
+            <div class="ext-titlebar shrink-0 flex justify-between items-center px-4 py-2.5 bg-[#1e2028] border-b border-[#2e303d]">
+                <div class="flex items-center gap-2 truncate">
+                    <i class="fa-solid fa-tags text-blue-400 text-sm"></i>
+                    <span id="extModalTitle" class="font-outfit text-xs sm:text-sm font-bold text-white tracking-wide truncate">Tags - FLAC (FLAC) - C:\Path\To\File.flac</span>
+                </div>
+                <button id="btnCloseExtTags" class="text-slate-400 hover:text-white text-xl font-bold px-1.5 transition-colors">&times;</button>
+            </div>
+
+            <!-- Main Body Split (Metadata Left vs Cover Right) -->
+            <div class="ext-body flex flex-col md:flex-row gap-4 p-4 flex-1 min-h-0 overflow-y-auto">
+                
+                <!-- Metadata Group Box (Left) -->
+                <fieldset class="ext-group flex-1 flex flex-col border border-[#373a4a] rounded-xl p-3.5 min-w-0 min-h-[300px] bg-[#121318]/70 relative">
+                    <legend class="px-2 text-xs font-bold text-slate-300 font-outfit">Metadata Fields</legend>
+                    
+                    <div class="flex flex-1 gap-2.5 min-h-0">
+                        <!-- Metadata Table -->
+                        <div class="flex-1 overflow-auto border border-[#2e303d] rounded-lg bg-[#0d0e12] min-h-[220px]" id="extMetaTableContainer" tabindex="0">
+                            <table class="w-full text-xs text-left border-collapse" id="extMetaTable">
+                                <thead>
+                                    <tr class="bg-[#1a1c24] text-m3primary font-bold sticky top-0 border-b border-[#2e303d] shadow-sm">
+                                        <th class="py-2.5 px-3.5 w-44 sm:w-56 font-mono text-[11px] uppercase tracking-wider">Field</th>
+                                        <th class="py-2.5 px-3.5 font-mono text-[11px] uppercase tracking-wider">Value</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="extMetaTableBody" class="divide-y divide-[#21232e] text-slate-200">
+                                    <!-- Filled dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Metadata Action Buttons (+, edit, delete) -->
+                        <div class="flex flex-col gap-2 justify-start pt-1 shrink-0">
+                            <button id="btnExtAddTag" class="ext-tool-btn" title="Add Field (Ins)">
+                                <i class="fa-solid fa-plus text-emerald-400"></i>
+                            </button>
+                            <button id="btnExtEditTag" class="ext-tool-btn" title="Edit Selected Field (Enter)">
+                                <i class="fa-solid fa-pencil text-blue-400"></i>
+                            </button>
+                            <button id="btnExtDelTag" class="ext-tool-btn" title="Delete Selected Field (Canc / Del)">
+                                <i class="fa-solid fa-xmark text-rose-400"></i>
+                            </button>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <!-- Cover Art Group Box (Right) -->
+                <fieldset class="ext-group w-full md:w-80 flex flex-col border border-[#373a4a] rounded-xl p-3.5 bg-[#121318]/70 relative shrink-0">
+                    <legend id="extCoverLegend" class="px-2 text-xs font-bold text-slate-300 font-outfit">Cover 1/1</legend>
+                    
+                    <div class="flex gap-2.5 flex-1 items-start justify-center">
+                        <!-- Cover Preview & Info -->
+                        <div class="flex-1 flex flex-col items-center gap-3">
+                            <div class="w-48 h-48 sm:w-56 sm:h-56 rounded-xl bg-black border border-[#2e303d] overflow-hidden flex items-center justify-center relative shadow-inner">
+                                <img id="extCoverImg" src="" alt="Cover Art" class="w-full h-full object-contain hidden">
+                                <div id="extCoverPlaceholder" class="flex flex-col items-center gap-1.5 text-slate-500">
+                                    <i class="fa-solid fa-image text-4xl"></i>
+                                    <span class="text-xs font-semibold">No Cover Art</span>
+                                </div>
+                            </div>
+
+                            <!-- Cover Details -->
+                            <div id="extCoverDetails" class="text-center text-xs text-slate-300 font-medium flex flex-col gap-1 w-full bg-slate-900/60 p-2.5 rounded-lg border border-slate-800">
+                                <span id="extCoverMime" class="font-mono text-slate-400">image/jpeg</span>
+                                <span id="extCoverDims" class="font-semibold text-slate-200">1400x1400</span>
+                                <span id="extCoverSize" class="text-slate-400">319 KB</span>
+                                <span id="extCoverType" class="text-blue-300 font-bold">Front Cover</span>
+                            </div>
+                        </div>
+
+                        <!-- Cover Action Buttons (+, save, delete) -->
+                        <div class="flex flex-col gap-2 justify-start pt-1 shrink-0">
+                            <button id="btnExtAddCover" class="ext-tool-btn" title="Add / Replace Cover">
+                                <i class="fa-solid fa-plus text-emerald-400"></i>
+                            </button>
+                            <button id="btnExtOptimizeCover" class="ext-tool-btn" title="Optimize Cover (1400x1400 JPEG < 700KB)">
+                                <i class="fa-solid fa-bolt text-amber-400"></i>
+                            </button>
+                            <button id="btnExtSaveCover" class="ext-tool-btn" title="Save / Export Cover to Disk">
+                                <i class="fa-solid fa-floppy-disk text-cyan-400"></i>
+                            </button>
+                            <button id="btnExtDelCover" class="ext-tool-btn" title="Remove Cover (Canc / Del)">
+                                <i class="fa-solid fa-xmark text-rose-400"></i>
+                            </button>
+                        </div>
+                    </div>
+                </fieldset>
+
+            </div>
+
+            <!-- Bottom Navigation & Action Bar -->
+            <div class="ext-footer shrink-0 flex justify-between items-center px-4 py-2.5 bg-[#1e2028] border-t border-[#2e303d]">
+                <div class="flex items-center gap-2">
+                    <button id="btnExtPrevTrack" class="btn btn-secondary px-3 sm:px-4 py-1.5 text-xs font-bold rounded-lg flex items-center gap-1" title="Previous Track">
+                        <i class="fa-solid fa-angles-left"></i> &lt;&lt;
+                    </button>
+                    <button id="btnExtNextTrack" class="btn btn-secondary px-3 sm:px-4 py-1.5 text-xs font-bold rounded-lg flex items-center gap-1" title="Next Track">
+                        &gt;&gt; <i class="fa-solid fa-angles-right"></i>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button id="btnExtOk" class="btn btn-primary px-5 sm:px-6 py-1.5 text-xs font-bold rounded-lg shadow-lg shadow-blue-600/30">
+                        OK
+                    </button>
+                    <button id="btnExtCancel" class="btn btn-secondary px-4 sm:px-5 py-1.5 text-xs font-bold rounded-lg">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Sub-Modal: Add / Edit Tag Field -->
+    <div id="extEditTagModal" class="modal fixed inset-0 bg-black/75 backdrop-blur-sm flex justify-center items-center z-[60] hidden p-3">
+        <div class="w-full max-w-[440px] bg-[#1a1c24] border border-[#2e303d] rounded-xl p-4 flex flex-col gap-3 shadow-2xl">
+            <h4 id="extEditTagTitle" class="font-outfit text-xs font-bold text-white flex items-center gap-1.5">
+                <i class="fa-solid fa-tag text-blue-400"></i> Edit Tag Field
+            </h4>
+            
+            <div class="flex flex-col gap-1">
+                <label class="text-[11px] font-bold text-slate-300">Field:</label>
+                <input id="extEditFieldInput" class="input-m3 font-mono" autocomplete="off" spellcheck="false" placeholder="Select or type field name (e.g. ALBUM, ISRC, PRODUCER)...">
+                <datalist id="standardTagFieldsList">
+                    <option value="TITLE">
+                    <option value="ARTIST">
+                    <option value="ALBUM">
+                    <option value="ALBUMARTIST">
+                    <option value="TRACKNUMBER">
+                    <option value="TRACKTOTAL">
+                    <option value="DISCNUMBER">
+                    <option value="DISCTOTAL">
+                    <option value="YEAR">
+                    <option value="DATE">
+                    <option value="GENRE">
+                    <option value="COMMENT">
+                    <option value="COMPOSER">
+                    <option value="COPYRIGHT">
+                    <option value="PUBLISHER">
+                    <option value="ORGANIZATION">
+                    <option value="ISRC">
+                    <option value="BPM">
+                    <option value="KEY">
+                    <option value="INITIALKEY">
+                    <option value="PRODUCER">
+                    <option value="REMIXER">
+                    <option value="MIXARTIST">
+                    <option value="SUBTITLE">
+                    <option value="LYRICS">
+                    <option value="UPC">
+                    <option value="BARCODE">
+                    <option value="CATALOGNUMBER">
+                    <option value="ENCODER">
+                    <option value="RATING">
+                    <option value="REPLAYGAIN_TRACK_GAIN">
+                    <option value="REPLAYGAIN_TRACK_PEAK">
+                    <option value="REPLAYGAIN_ALBUM_GAIN">
+                    <option value="REPLAYGAIN_ALBUM_PEAK">
+                    <option value="SYNTHESIZER">
+                </datalist>
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+                <div class="flex justify-between items-center">
+                    <label class="text-[11px] font-bold text-slate-300">Value(s):</label>
+                    <button type="button" id="btnExtAddValueRow" class="text-[10.5px] text-blue-400 hover:text-blue-300 flex items-center gap-1 font-semibold transition-colors" title="Add another value item">
+                        <i class="fa-solid fa-plus text-[9px]"></i> Add Value
+                    </button>
+                </div>
+                <div id="extEditValuesContainer" class="flex flex-col gap-1.5 max-h-[200px] overflow-y-auto pr-1"></div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-[#2e303d]">
+                <button id="btnExtEditTagOk" class="btn btn-primary px-4 py-1.5 text-xs font-bold rounded-lg">OK</button>
+                <button id="btnExtEditTagCancel" class="btn btn-secondary px-3 py-1.5 text-xs font-bold rounded-lg">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Spek Spectrogram Modal -->
+    <div id="spekModal" class="modal fixed inset-0 bg-black/80 backdrop-blur-md flex justify-center items-center z-50 hidden p-3">
+        <div class="modal-content spek-modal-content w-full max-w-[940px] max-h-[92vh] h-[540px] bg-m3card border border-m3border rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-2xl">
+            <div class="modal-header shrink-0 flex justify-between items-start">
+                <div class="spek-titles min-w-0">
+                    <h3 id="spekTitle" class="font-outfit text-sm sm:text-base font-bold flex items-center gap-2 truncate">
+                        <svg class="w-5 h-5 text-purple-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg> <span class="truncate">... - Track spek 0.8.5</span>
+                    </h3>
+                    <p id="spekInfo" class="spek-info text-xs text-m3primary mt-0.5 truncate">Stream 1 / 1: MP3 (320 kbps, 44100 Hz, channel 1 / 2, W:2048, F:Fourier)</p>
+                </div>
+                <button class="close-modal text-slate-400 hover:text-white text-xl" id="btnCloseSpek">&times;</button>
+            </div>
+            <div class="spek-canvas-container flex-1 bg-black rounded-xl overflow-hidden relative flex justify-center items-center border border-slate-800 min-h-0">
+                <img id="spekImage" src="" alt="Spek Spectrogram" class="spek-image w-full h-full object-contain">
+                <div id="spekLoading" class="spek-loading flex flex-col items-center gap-2 text-m3primary font-bold text-xs">
+                    <div class="spinner border-3 border-blue-400/20 border-t-blue-400 rounded-full w-8 h-8 animate-spin"></div>
+                    <span>Computing FFT Spectrogram...</span>
+                </div>
+            </div>
+            <div class="spek-toolbar shrink-0 flex items-center gap-2 sm:gap-3 flex-wrap">
+                <label for="spekPalette" class="text-xs font-bold text-slate-300">Palette:</label>
+                <select id="spekPalette" class="select-input bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white outline-none">
+                    <option value="inferno">🔥 Spek / Inferno (Classic)</option>
+                    <option value="viridis">🟢 Green / Blue (Viridis)</option>
+                    <option value="plasma">🌊 Ocean / Cyber (Plasma)</option>
+                    <option value="cool">🌌 Deep Blue (Cool)</option>
+                    <option value="Spectral_r">🌈 Rainbow (Spectral)</option>
+                    <option value="YlGnBu">⚡ Emerald / Cyan (YlGnBu)</option>
+                </select>
+                <button id="btnCopySpek" class="btn btn-secondary text-xs flex items-center gap-1.5 px-2.5 py-1 rounded-lg">
+                    <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg> Copy to Clipboard
+                </button>
+                <button id="btnSaveSpek" class="btn btn-secondary text-xs flex items-center gap-1.5 px-2.5 py-1 rounded-lg">
+                    <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg> Save Image
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Apple Music Artwork Finder Modal -->
+    <div id="appleMusicArtworkModal" class="modal fixed inset-0 bg-black/85 backdrop-blur-md flex justify-center items-center z-50 hidden p-3 sm:p-4">
+        <div class="modal-content w-full max-w-[960px] max-h-[90vh] h-[660px] bg-[#14161f] border border-[#282b3a] rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-2xl overflow-hidden">
+            <!-- Header -->
+            <div class="modal-header shrink-0 flex justify-between items-center pb-2.5 border-b border-slate-800">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-rose-500 to-pink-600 flex items-center justify-center shadow-lg shadow-rose-500/25">
+                        <i class="fa-brands fa-apple text-white text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-outfit text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                            Apple Music Artwork Finder
+                            <span class="text-[9.5px] font-mono px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">Ben Dodson Engine</span>
+                        </h3>
+                        <p class="text-[11px] text-slate-400">Search uncompressed original resolution artwork &amp; optimize to 1400x1400 (&lt;700KB JPEG)</p>
+                    </div>
+                </div>
+                <button class="close-modal text-slate-400 hover:text-white text-2xl px-2 transition-colors" id="btnCloseAppleMusicModal">&times;</button>
+            </div>
+
+            <!-- Search Controls Bar -->
+            <div class="shrink-0 flex flex-wrap gap-2 items-center bg-slate-950/80 p-2.5 rounded-xl border border-slate-800/80">
+                <!-- Search Query Input -->
+                <div class="relative flex-1 min-w-[240px]">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="appleMusicSearchQuery" placeholder="Search artist, track or album (e.g. Swedish House Mafia Don't You Worry Child)..." class="input-m3 w-full pl-8 pr-8 py-1.5 text-xs font-medium" autocomplete="off" spellcheck="false">
+                    <button type="button" id="btnClearAppleMusicQuery" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white hidden text-xs" title="Clear">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- Storefront Selector (Default: New Zealand) -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <label class="text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                        <i class="fa-solid fa-globe text-cyan-400 text-xs"></i> Storefront:
+                    </label>
+                    <select id="appleMusicStorefront" class="input-m3 py-1.5 text-xs font-medium bg-slate-900 border-slate-700 cursor-pointer">
+                        <option value="nz" selected>🇳🇿 New Zealand (nz)</option>
+                        <option value="us">🇺🇸 United States (us)</option>
+                        <option value="gb">🇬🇧 United Kingdom (gb)</option>
+                        <option value="it">🇮🇹 Italy (it)</option>
+                        <option value="de">🇩🇪 Germany (de)</option>
+                        <option value="au">🇦🇺 Australia (au)</option>
+                        <option value="ca">🇨🇦 Canada (ca)</option>
+                        <option value="jp">🇯🇵 Japan (jp)</option>
+                        <option value="nl">🇳🇱 Netherlands (nl)</option>
+                        <option value="fr">🇫🇷 France (fr)</option>
+                        <option value="es">🇪🇸 Spain (es)</option>
+                        <option value="se">🇸🇪 Sweden (se)</option>
+                    </select>
+                </div>
+
+                <!-- Search Button -->
+                <button type="button" id="btnRunAppleMusicSearch" class="btn btn-primary px-4 py-1.5 text-xs font-bold flex items-center gap-1.5 bg-rose-600 hover:bg-rose-500 border-rose-500 shadow-md shadow-rose-600/30">
+                    <i class="fa-solid fa-search"></i>
+                    <span>Search</span>
+                </button>
+            </div>
+
+            <!-- Results View Area -->
+            <div id="appleMusicResultsContainer" class="flex-1 overflow-y-auto min-h-0 pr-1 relative">
+                <!-- Loading State -->
+                <div id="appleMusicLoading" class="hidden absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/85 backdrop-blur-sm z-10 rounded-xl">
+                    <div class="spinner border-3 border-rose-500/20 border-t-rose-500 rounded-full w-10 h-10 animate-spin"></div>
+                    <div class="text-center">
+                        <p class="text-xs font-bold text-white">Searching Apple Music Catalog...</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Contacting artwork engine for high-resolution releases</p>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div id="appleMusicEmpty" class="hidden flex flex-col items-center justify-center h-full py-12 text-slate-400 gap-2">
+                    <i class="fa-solid fa-compact-disc text-4xl text-slate-600"></i>
+                    <p class="text-xs font-medium text-slate-300">No artwork found for this search.</p>
+                    <p class="text-[11px] text-slate-500">Try adjusting the artist, title, or switch storefront country.</p>
+                </div>
+
+                <!-- Grid of Cards -->
+                <div id="appleMusicGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 p-1">
+                    <!-- Populated dynamically via JS -->
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="modal-footer shrink-0 flex items-center justify-between pt-2 border-t border-slate-800 text-[11px] text-slate-400">
+                <div class="flex items-center gap-2">
+                    <span id="appleMusicResultCount" class="font-mono text-slate-300 font-semibold">0 results</span>
+                    <span class="text-slate-600">•</span>
+                    <span>Selected artwork is downloaded at <strong class="text-slate-200">original resolution</strong> and optimized to <strong class="text-emerald-400 font-mono">1400x1400 &lt;700KB JPEG</strong></span>
+                </div>
+                <button type="button" class="btn px-4 py-1 text-xs" id="btnCloseAppleMusicFooter">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Complete Settings & Destination Folders Modal -->
+    <div id="settingsModal" class="modal fixed inset-0 bg-black/80 backdrop-blur-md flex justify-center items-center z-50 hidden p-3">
+        <div class="modal-content settings-modal-content w-full max-w-[780px] max-h-[92vh] bg-m3card border border-m3border rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-2xl overflow-hidden">
+            <div class="modal-header shrink-0 flex justify-between items-center pb-2 border-b border-m3border">
+                <h3 class="font-outfit text-base font-bold flex items-center gap-2">
+                    <img src="/icons/Selection.svg" alt="TimeTag Studio" class="w-5 h-5 object-contain inline-block drop-shadow">
+                    <span>Settings &amp; Output Folders</span>
+                </h3>
+                <button class="close-modal text-slate-400 hover:text-white text-xl" id="btnCloseSettings">&times;</button>
+            </div>
+            <div class="modal-body flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-3 text-xs">
+                
+                <!-- TimeTag Studio Brand Hero Card -->
+                <div class="settings-brand-hero flex items-center justify-between p-3.5 rounded-xl bg-gradient-to-r from-slate-900/90 via-slate-900/60 to-blue-950/20 border border-slate-700/60 shadow-inner relative overflow-hidden">
+                    <div class="absolute -right-10 -top-10 w-36 h-36 bg-blue-500/10 rounded-full blur-2xl pointer-events-none"></div>
+                    <div class="flex items-center gap-4 relative z-10 min-w-0">
+                        <div id="settingsHeroLogo" class="w-16 h-16 sm:w-20 sm:h-20 shrink-0 p-1 flex items-center justify-center cursor-default select-none group" title="TimeTag Studio">
+                            <img src="/icons/Selection.svg" alt="TimeTag Studio Logo" class="w-full h-full object-contain drop-shadow-xl group-hover:scale-105 transition-transform duration-300 pointer-events-none">
+                        </div>
+                        <div class="flex flex-col min-w-0">
+                            <div class="flex items-center gap-2">
+                                <h4 class="font-outfit text-base sm:text-lg font-bold text-white tracking-wide">TimeTag Studio</h4>
+                                <span id="settingsVersionBadge" class="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-blue-950/80 text-blue-300 border border-blue-700/50">v2.4.0</span>
+                            </div>
+                            <p class="text-xs text-slate-300 font-medium truncate mt-0.5">High-Performance Audio Metadata &amp; Library Manager</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-col items-end gap-1.5 relative z-10 shrink-0 ml-3">
+                        <button id="btnCheckUpdates" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-blue-600/30 border border-slate-700/80 hover:border-blue-500/60 text-slate-200 hover:text-white text-[11px] font-semibold flex items-center gap-1.5 transition-all cursor-pointer">
+                            <i class="fa-solid fa-rotate text-[10px] text-blue-400"></i>
+                            <span>Check Updates</span>
+                        </button>
+                        <span id="settingsUpdateStatus" class="text-[10px] text-slate-400 font-mono text-right max-w-[200px] truncate">Auto-updates enabled</span>
+                    </div>
+                </div>
+
+                <!-- 2-Column Main Settings Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    
+                    <!-- Left Column: Destination Folders & Explorer -->
+                    <div class="flex flex-col gap-3">
+                        <!-- FLAC Destination Group -->
+                        <div class="flex flex-col gap-1.5 p-3 rounded-xl bg-slate-950/70 border border-m3border">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-slate-200 flex items-center gap-1.5">
+                                    <span class="pill pill-flac text-[10px]">FLAC</span> Extended Folder:
+                                </span>
+                                <label class="relative inline-flex items-center cursor-pointer" title="Enable/Disable moving FLAC files">
+                                    <input type="checkbox" id="settingMoveFlac" class="sr-only peer" checked>
+                                    <div class="w-7 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-purple-500"></div>
+                                </label>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <input type="text" id="settingFlacPath" placeholder="Folder path for auto-tagged FLACs..." class="input-m3 flex-1 font-mono text-[11px]">
+                                <button type="button" id="btnBrowseFlac" class="btn btn-secondary px-2.5 py-1 text-xs" title="Browse Folder">
+                                    <i class="fa-solid fa-folder-open text-purple-400"></i>
+                                </button>
+                                <button type="button" id="btnOpenFlacExplorer" class="btn btn-secondary px-2.5 py-1 text-xs" title="Open Folder in Windows Explorer">
+                                    <i class="fa-solid fa-arrow-up-right-from-square text-slate-300"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- WAV Destination Group -->
+                        <div class="flex flex-col gap-1.5 p-3 rounded-xl bg-slate-950/70 border border-m3border">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-slate-200 flex items-center gap-1.5">
+                                    <span class="pill pill-wav text-[10px]">WAV</span> Extended Folder:
+                                </span>
+                                <label class="relative inline-flex items-center cursor-pointer" title="Enable/Disable moving WAV files">
+                                    <input type="checkbox" id="settingMoveWav" class="sr-only peer" checked>
+                                    <div class="w-7 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-500"></div>
+                                </label>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <input type="text" id="settingWavPath" placeholder="Folder path for auto-tagged WAVs..." class="input-m3 flex-1 font-mono text-[11px]">
+                                <button type="button" id="btnBrowseWav" class="btn btn-secondary px-2.5 py-1 text-xs" title="Browse Folder">
+                                    <i class="fa-solid fa-folder-open text-emerald-400"></i>
+                                </button>
+                                <button type="button" id="btnOpenWavExplorer" class="btn btn-secondary px-2.5 py-1 text-xs" title="Open Folder in Windows Explorer">
+                                    <i class="fa-solid fa-arrow-up-right-from-square text-slate-300"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Windows Explorer Integration -->
+                        <div class="flex flex-col gap-2 p-3 rounded-xl bg-slate-950/70 border border-m3border">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-slate-200 flex items-center gap-1.5">
+                                    <i class="fa-brands fa-windows text-blue-400"></i> Windows Explorer Context Menu
+                                </span>
+                                <span id="badgeContextMenuStatus" class="text-[9.5px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold border border-slate-700">Checking...</span>
+                            </div>
+                            <p class="text-[10.5px] text-slate-400">
+                                Right-click any <strong>audio file</strong> or <strong>folder</strong> in Windows Explorer to instantly load it into TimeTag Studio.
+                            </p>
+                            <div class="flex items-center gap-2 pt-1 border-t border-slate-800">
+                                <button type="button" id="btnToggleContextMenu" class="btn btn-primary text-xs flex items-center gap-1.5 px-3 py-1.5 rounded-lg">
+                                    <i id="iconContextMenuToggle" class="fa-solid fa-plus-circle text-xs"></i>
+                                    <span id="btnToggleContextMenuText">Enable Windows Right-Click Menu</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Visual, Ambient Atmosphere & Automations -->
+                    <div class="flex flex-col gap-3">
+                        <div class="flex flex-col gap-2.5 p-3 rounded-xl bg-slate-950/70 border border-m3border">
+                            <span class="font-bold text-slate-200 flex items-center gap-1.5">
+                                <i class="fa-solid fa-wand-magic-sparkles text-blue-400"></i> Visual &amp; Ambient Atmosphere
+                            </span>
+                            
+                            <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                                <input type="checkbox" id="settingBlurredArtworkBg" class="rounded bg-slate-900 border-slate-700 text-blue-500" checked>
+                                <span>Ambient blurred artwork glow behind left panel</span>
+                            </label>
+
+                            <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                                <input type="checkbox" id="settingDynamicPlayerTheme" class="rounded bg-slate-900 border-slate-700 text-blue-500" checked>
+                                <span>Material You 2.0 dynamic color theming for player</span>
+                            </label>
+
+                            <!-- Ambient Intensity Slider -->
+                            <div id="ambientIntensityControl" class="flex flex-col gap-1 pl-6 pt-0.5">
+                                <div class="flex items-center justify-between text-[11px]">
+                                    <span class="text-slate-300 flex items-center gap-1">
+                                        <span>Glow Intensity / Radiance:</span>
+                                    </span>
+                                    <span id="ambientIntensityVal" class="font-mono font-bold text-blue-400 text-xs">75%</span>
+                                </div>
+                                <input type="range" id="settingAmbientIntensity" min="20" max="100" step="5" value="75" class="slider w-full h-1.5 rounded-lg bg-slate-800 accent-blue-500 cursor-pointer">
+                                <div class="flex justify-between text-[9px] text-slate-500 font-mono">
+                                    <span>20% (Subtle)</span>
+                                    <span>75% (Vibrant)</span>
+                                    <span>100% (Maximum)</span>
+                                </div>
+                            </div>
+
+                            <div class="h-px bg-slate-800 my-0.5"></div>
+
+                            <span class="font-bold text-slate-200 pt-0.5">Automations &amp; Renaming</span>
+                            <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                                <input type="checkbox" id="settingAutoExtended" class="rounded bg-slate-900 border-slate-700 text-blue-500" checked>
+                                <span>Automatically append "Extended" in comment</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                                <input type="checkbox" id="settingAutoOptimize" class="rounded bg-slate-900 border-slate-700 text-blue-500" checked>
+                                <span>Auto-optimize covers to &lt; 1400x1400 JPEG &lt; 700KB on save</span>
+                            </label>
+                            <div class="flex items-center justify-between pt-1 border-t border-slate-800">
+                                <span class="text-slate-300 font-medium">Default Rename Format:</span>
+                                <select id="settingRenamePattern" class="select-input bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-emerald-300 font-semibold outline-none">
+                                    <option value="artist_title">Artist - Title</option>
+                                    <option value="all_artists_title">Artist 1, Artist 2, Artist x - Title</option>
+                                    <option value="track_title">01 - Title</option>
+                                    <option value="track_artist_title">01 - Artist - Title</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom Cards: Badges & Exceptions (2 columns) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <!-- Custom Comment Badges Manager -->
+                    <div class="flex flex-col gap-2 p-3 rounded-xl bg-slate-950/70 border border-m3border">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-200 flex items-center gap-1.5">
+                                <i class="fa-solid fa-tags text-indigo-400"></i> Custom Comment Badges
+                            </span>
+                            <span class="text-[10px] text-slate-400 font-mono">e.g. HardTechno, DnB</span>
+                        </div>
+
+                        <!-- Custom Badges Display Container -->
+                        <div id="settingCustomBadgesList" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto py-1">
+                            <!-- Filled dynamically -->
+                        </div>
+
+                        <!-- Add Custom Badge Input Form -->
+                        <div class="flex items-center gap-1.5 pt-1 border-t border-slate-800">
+                            <input type="text" id="inputNewBadgeCode" placeholder="Code (e.g. HardTechno)..." class="input-m3 flex-1 text-xs">
+                            <select id="selectNewBadgeColor" class="select-input bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white">
+                                <option value="chip-red">Red</option>
+                                <option value="chip-orange">Orange</option>
+                                <option value="chip-yellow">Yellow</option>
+                                <option value="chip-green">Green</option>
+                                <option value="chip-emerald">Emerald</option>
+                                <option value="chip-cyan">Cyan</option>
+                                <option value="chip-blue">Blue</option>
+                                <option value="chip-indigo">Indigo</option>
+                                <option value="chip-violet">Violet</option>
+                                <option value="chip-purple">Purple</option>
+                                <option value="chip-pink">Pink</option>
+                                <option value="chip-rose">Rose</option>
+                            </select>
+                            <select id="selectNewBadgeIcon" class="select-input bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white">
+                                <option value="fa-music">Music</option>
+                                <option value="fa-bolt">Bolt</option>
+                                <option value="fa-fire">Fire</option>
+                                <option value="fa-skull-crossbones">Skull</option>
+                                <option value="fa-radiation">Radiation</option>
+                                <option value="fa-drum">Drum</option>
+                                <option value="fa-wave-square">Wave</option>
+                                <option value="fa-compact-disc">Disc</option>
+                            </select>
+                            <button type="button" id="btnAddCustomBadge" class="btn btn-primary px-2.5 py-1 text-xs font-bold rounded-lg flex items-center gap-1">
+                                <i class="fa-solid fa-plus"></i> Add
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Title Capitalization Exceptions Manager -->
+                    <div class="flex flex-col gap-2 p-3 rounded-xl bg-slate-950/70 border border-m3border">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-200 flex items-center gap-1.5">
+                                <i class="fa-solid fa-font text-sky-400"></i> Title Capitalize Exceptions
+                            </span>
+                            <span class="text-[10px] text-slate-400 font-mono">Preserves exact casing</span>
+                        </div>
+
+                        <!-- Exceptions Display Container -->
+                        <div id="settingTitleExceptionsList" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto py-1">
+                            <!-- Filled dynamically -->
+                        </div>
+
+                        <!-- Add Exception Input Form -->
+                        <div class="flex items-center gap-1.5 pt-1 border-t border-slate-800">
+                            <input type="text" id="inputNewTitleException" placeholder="Word to preserve (e.g. EDMMARO, YuB)..." class="input-m3 flex-1 text-xs">
+                            <button type="button" id="btnAddTitleException" class="btn btn-primary px-2.5 py-1 text-xs font-bold rounded-lg flex items-center gap-1">
+                                <i class="fa-solid fa-plus"></i> Add
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            <div class="modal-footer flex justify-end gap-2 pt-2 border-t border-m3border">
+                <button id="btnSaveSettings" class="btn btn-primary px-4 py-1.5 text-xs font-bold rounded-lg shadow-md shadow-blue-600/30">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Standard Genre Autocomplete Datalist -->
+    <datalist id="standardGenresList">
+        <option value="Alternative">
+        <option value="Big Room">
+        <option value="Bounce">
+        <option value="Chillout">
+        <option value="Club">
+        <option value="Dance">
+        <option value="Dancehall">
+        <option value="Deep House">
+        <option value="Disco">
+        <option value="Drum & Bass">
+        <option value="Dubstep">
+        <option value="EDM">
+        <option value="Electro">
+        <option value="Electro House">
+        <option value="Electronic">
+        <option value="Eurodance">
+        <option value="Future House">
+        <option value="Future Rave">
+        <option value="Hardstyle">
+        <option value="Hardcore">
+        <option value="Hard Techno">
+        <option value="House">
+        <option value="Indie Dance">
+        <option value="Italo Dance">
+        <option value="Mainstage">
+        <option value="Mashup">
+        <option value="Melodic House & Techno">
+        <option value="Minimal / Deep Tech">
+        <option value="Moombahton">
+        <option value="Nu-Disco / Disco">
+        <option value="Pop">
+        <option value="Progressive House">
+        <option value="Psy-Trance">
+        <option value="R&B">
+        <option value="Rap / Hip-Hop">
+        <option value="Reggaeton">
+        <option value="Rock">
+        <option value="Slap House">
+        <option value="Tech House">
+        <option value="Techno (Peak Time / Driving)">
+        <option value="Techno (Raw / Deep / Hypnotic)">
+        <option value="Trance">
+        <option value="Trap">
+        <option value="UK Garage / Bassline">
+    </datalist>
+
+    <!-- What's New Changelog Modal Dialog -->
+    <div id="changelogModal" class="modal fixed inset-0 bg-black/80 backdrop-blur-md flex justify-center items-center z-50 hidden p-4">
+        <div class="modal-content w-full max-w-[520px] max-h-[85vh] bg-m3card border border-blue-500/40 rounded-2xl p-5 shadow-2xl relative overflow-hidden flex flex-col gap-3">
+            <div class="absolute -top-20 -right-20 w-48 h-48 bg-blue-500/15 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="flex items-start justify-between gap-3 pb-3 border-b border-m3border relative z-10">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400 shrink-0 shadow-inner">
+                        <i class="fa-solid fa-sparkles text-base"></i>
+                    </div>
+                    <div class="flex flex-col min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="font-outfit text-base font-bold text-white tracking-wide">TimeTag Studio Updated</h3>
+                            <span id="changelogVersionBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-700/50 font-semibold">v2.4.0</span>
+                        </div>
+                        <div class="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5 truncate">
+                            <span id="changelogReleaseTitle" class="font-medium text-slate-300 truncate">Release Notes</span>
+                            <span id="changelogReleaseDate" class="text-slate-500 font-mono shrink-0"></span>
+                        </div>
+                    </div>
+                </div>
+                <button id="btnCloseChangelogModal" type="button" class="text-slate-400 hover:text-white text-xl transition-colors w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-800/60 shrink-0" title="Close">&times;</button>
+            </div>
+
+            <div id="changelogModalBody" class="flex-1 min-h-0 overflow-y-auto pr-1 text-xs text-slate-300 leading-relaxed flex flex-col gap-2 relative z-10"></div>
+
+            <div class="flex items-center justify-between gap-2 pt-3 border-t border-m3border relative z-10">
+                <a id="changelogGithubLink" href="https://github.com/frandj99/TimeTag-Studio/releases" target="_blank" rel="noopener noreferrer" class="text-[11px] text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1.5 transition-colors">
+                    <i class="fa-brands fa-github"></i>
+                    <span>View on GitHub</span>
+                </a>
+                <button id="btnAckChangelog" type="button" class="btn-m3-primary px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer">
+                    Awesome, Got It!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mirco Easter Egg Modal Dialog -->
+    <div id="mircoEasterEggModal" class="modal fixed inset-0 bg-black/80 backdrop-blur-md flex justify-center items-center z-50 hidden p-4 select-none">
+        <div class="modal-content mirco-modal-content w-full max-w-[360px] bg-[#12141c]/95 border border-amber-500/30 rounded-2xl p-6 shadow-2xl relative overflow-hidden flex flex-col items-center text-center">
+            <!-- Ambient Glow Effect -->
+            <div class="absolute -top-24 -left-24 w-52 h-52 bg-amber-500/15 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="absolute -bottom-24 -right-24 w-52 h-52 bg-orange-600/15 rounded-full blur-3xl pointer-events-none"></div>
+
+            <button id="btnCloseMircoModal" class="absolute top-3.5 right-3.5 text-slate-400 hover:text-white text-xl transition-colors w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-800/60" title="Close">&times;</button>
+
+            <!-- Interactive Sectional Animated Logo -->
+            <div class="mirco-section-container relative w-36 h-44 flex items-center justify-center my-3 cursor-pointer" title="TimeTag Studio">
+                <svg class="w-full h-full mirco-sectional-svg drop-shadow-2xl" viewBox="0 0 1080.702 1298.406" xmlns="http://www.w3.org/2000/svg">
+                    <!-- Outer vinyl turntable base -->
+                    <g id="sec-vinyl-base" class="logo-sec-vinyl">
+                        <path d="M922.299 382.931 C922.299 594.418 750.855 765.862 539.368 765.862 C327.881 765.862 156.436 594.418 156.436 382.931 C156.436 171.444 327.881 0 539.368 0 C750.855 0 922.299 171.444 922.299 382.931 Z" fill="#2b3e46"/>
+                        <path d="M265.073 107.586 C191.98 180.587 156.528 285.286 156.436 388.591 C156.436 603.784 325.225 772.573 540.418 772.573 C643.723 772.481 742.762 731.369 815.764 658.276 Z" fill="#070a0b" opacity="0.075"/>
+                        <path d="M707.408 382.931 C707.408 475.157 632.644 549.92 540.418 549.92 C448.193 549.92 373.429 475.157 373.429 382.931 C373.429 290.705 448.193 215.942 540.418 215.942 C632.644 215.942 707.408 290.705 707.408 382.931 Z" fill="#1a1a1a"/>
+                    </g>
+                    <!-- Turntable needle pointer & pivot anchor -->
+                    <circle id="needlePivot" cx="540.418" cy="382.931" r="1" opacity="0" pointer-events="none"/>
+                    <g id="sec-needle" class="logo-sec-needle">
+                        <path d="M680.199 382.93 C680.2 377.235 680.201 371.195 664.515 362.756 C631.956 345.24 593.495 328.604 561.432 313.431 C532.824 299.892 501.515 284.361 474.036 273.073 C451.161 263.676 440.038 280.884 452.961 313.409 C464.973 343.639 474.017 368.948 474.014 382.888 C474.011 396.829 464.958 422.134 452.934 452.359 C439.997 484.879 451.113 502.092 473.992 492.704 C501.475 481.427 532.791 465.909 561.405 452.381 C593.473 437.22 631.941 420.6 664.507 403.097 C680.196 394.664 680.197 388.624 680.199 382.93 Z" fill="#ffffff" fill-rule="evenodd"/>
+                    </g>
+                    <!-- 4th Layer: Dark card -->
+                    <g id="sec-card-dark" class="logo-sec-dark">
+                        <path d="M1053.789 889.2 C1064.003 899.846 1071.206 911.413 1075.399 923.9 C1087.249 959.17 1078.939 997.73 1051.799 1023.47 C1041.409 1033.34 1031.929 1040.02 1018.669 1048.02 C992.629 1063.726 967.873 1078.56 944.399 1092.52 C842.989 1152.8 747.949 1209.29 651.039 1266.42 C643.459 1270.886 634.266 1275.533 623.459 1280.36 C573.339 1302.73 518.249 1304.24 466.799 1285.24 C449.839 1278.98 434.149 1271.07 416.709 1260.78 C295.189 1189.13 175.579 1117.47 52.659 1042.6 C48.773 1040.233 43.723 1036.546 37.509 1031.54 C22.919 1019.78 11.339 1004.89 5.379 986.95 C-5.991 952.73 1.049 915.5 26.329 889.3 C34.629 894.57 42.709 899.71 51.379 904.73 C188.009 983.86 324.479 1061.98 455.459 1138.35 C468.919 1146.196 482.079 1152.346 494.939 1156.8 C527.739 1168.16 561.559 1167.1 594.149 1155.8 C608.249 1150.91 622.979 1142.94 637.889 1134.06 C673.356 1112.933 705.933 1093.5 735.619 1075.76 C834.949 1016.41 990.419 926.96 1053.789 889.2 Z" fill="#102232"/>
+                    </g>
+                    <!-- 3rd Layer: Blue card -->
+                    <g id="sec-card-blue" class="logo-sec-blue">
+                        <path d="M1053.889 759.69 C1068.163 773.79 1076.713 790.546 1079.539 809.96 C1084.039 840.84 1075.456 867.253 1053.789 889.2 C990.419 926.96 834.949 1016.41 735.619 1075.76 C705.933 1093.5 673.356 1112.933 637.889 1134.06 C622.979 1142.94 608.249 1150.91 594.149 1155.8 C561.559 1167.1 527.739 1168.16 494.939 1156.8 C482.079 1152.346 468.919 1146.196 455.459 1138.35 C324.479 1061.98 188.009 983.86 51.379 904.73 C42.709 899.71 34.629 894.57 26.329 889.3 C12.036 875.406 3.573 858.566 0.939 838.78 C-2.941 809.59 5.149 781.18 26.149 760.08 C31.216 763.48 37.383 767.323 44.649 771.61 C187.349 855.69 340.779 947.05 448.809 1011.71 C456.769 1016.47 465.973 1021.063 476.419 1025.49 C514.339 1041.56 554.849 1043.28 594.199 1030.34 C609.949 1025.15 624.869 1016.96 641.739 1006.6 C769.369 928.28 905.829 845.95 1042.449 766.58 C1046.303 764.34 1050.116 762.043 1053.889 759.69 Z" fill="#293542"/>
+                    </g>
+                    <!-- 2nd Layer: Gray card -->
+                    <g id="sec-card-gray" class="logo-sec-gray">
+                        <path d="M1052.749 620.46 C1070.059 639.08 1080.229 659.44 1080.649 685.45 C1080.899 700.95 1080.459 715.14 1074.939 729.48 C1070.466 741.12 1063.449 751.19 1053.889 759.69 C1050.116 762.043 1046.303 764.34 1042.449 766.58 C905.829 845.95 769.369 928.28 641.739 1006.6 C624.869 1016.96 609.949 1025.15 594.199 1030.34 C554.849 1043.28 514.339 1041.56 476.419 1025.49 C465.973 1021.063 456.769 1016.47 448.809 1011.71 C340.779 947.05 187.349 855.69 44.649 771.61 C37.383 767.323 31.216 763.48 26.149 760.08 C11.636 746.686 3.163 730.32 0.729 710.98 C-0.221 703.39 0.229 694.28 0.279 685.94 C0.419 660.513 9.393 638.743 27.199 620.63 C32.866 624.376 38.669 628.056 44.609 631.67 C129.949 683.583 202.303 727.22 261.669 762.58 C334.289 805.84 395.333 842.23 444.799 871.75 C457.979 879.616 471.236 885.923 484.569 890.67 C520.529 903.476 556.636 904.19 592.889 892.81 C608.699 887.85 624.679 879.44 641.629 869.14 C703.096 831.76 770.483 791.18 843.789 747.4 C896.499 715.92 948.259 684.49 996.639 655.05 C1015.439 643.603 1034.143 632.073 1052.749 620.46 Z" fill="#4e5967"/>
+                    </g>
+                    <!-- 1st Layer: Orange card & Rim -->
+                    <g id="sec-card-orange" class="logo-sec-orange">
+                        <path d="M1052.749 620.46 C1034.143 632.073 1015.439 643.603 996.639 655.05 C948.259 684.49 896.499 715.92 843.789 747.4 C770.483 791.18 703.096 831.76 641.629 869.14 C624.679 879.44 608.699 887.85 592.889 892.81 C556.636 904.19 520.529 903.476 484.569 890.67 C471.236 885.923 457.979 879.616 444.799 871.75 C395.333 842.23 334.289 805.84 261.669 762.58 C202.303 727.22 129.949 683.583 44.609 631.67 C38.669 628.056 32.866 624.376 27.199 620.63 C13.329 608.19 5.309 592.21 1.619 573.69 C0.486 568.016 0.033 558.503 0.259 545.15 C0.359 539.256 0.343 529.716 0.209 516.53 C0.076 503.69 0.556 494.503 1.649 488.97 C6.839 462.68 22.739 442.88 44.309 427.46 C83.369 399.54 118.391 374.922 158.061 350.692 C155.188 384.631 156.673 417.88 162.499 451.173 C145.073 462.2 127.013 473.47 109.959 484.65 C104.729 488.08 100.839 491.16 102.799 497.26 C103.319 498.873 106.153 501.473 111.299 505.06 C138.189 523.82 164.779 540.66 198.179 561.77 L287.579 616.72 C346.613 653.013 405.383 689.746 463.889 726.92 C468.203 729.66 474.763 733.166 483.569 737.44 C504.436 747.58 526.606 752.023 550.079 750.77 C570.119 749.7 587.069 744.42 604.639 735.55 C608.913 733.39 616.203 729.063 626.509 722.57 C681.649 687.81 736.159 653.02 791.269 618.69 L882.409 561.59 C898.663 550.896 914.943 540.336 931.249 529.91 C946.409 520.223 959.209 511.676 969.649 504.27 C974.239 501.01 980.079 497.39 976.709 490.61 C975.989 489.156 974.033 487.396 970.839 485.33 C953.186 473.89 934.139 462.304 916.272 450.97 C921.899 417.397 924.048 383.582 920.872 349.648 C957.232 371.418 989.029 394.55 1025.289 419.99 C1043.529 432.78 1060.909 445.9 1071.159 466.13 C1075.546 474.79 1078.436 483.893 1079.829 493.44 C1080.383 497.246 1080.656 507.28 1080.649 523.54 C1080.643 541.593 1080.633 551.65 1080.619 553.71 C1080.426 579.903 1071.136 602.153 1052.749 620.46 Z" fill="#fe8637"/>
+                        <path d="M876.002 565.604 C876.716 563.097 880.648 556.857 881.054 555.99 C896.814 522.16 909.442 487.741 916.272 450.97 C934.139 462.304 953.186 473.89 970.839 485.33 C974.033 487.396 975.989 489.156 976.709 490.61 C980.079 497.39 974.239 501.01 969.649 504.27 C959.209 511.676 946.556 520.301 931.396 529.988 C915.089 540.414 892.674 555.153 876.002 565.604 Z" fill="#552b10"/>
+                        <path d="M162.499 451.173 C166.069 471.443 170.72 488.253 177.2 507.633 C182.42 523.226 192.148 543.653 201.894 564.053 C168.494 542.943 138.189 523.82 111.299 505.06 C106.153 501.473 103.319 498.873 102.799 497.26 C100.839 491.16 104.729 488.08 109.959 484.65 C127.013 473.47 145.073 462.2 162.499 451.173 Z" fill="#552b10"/>
+                    </g>
+                </svg>
+            </div>
+
+            <h3 class="font-outfit text-xl font-bold text-white tracking-wide mt-2">
+                TimeTag Studio
+            </h3>
+            <div class="flex flex-col gap-1.5 mt-2.5 text-xs text-slate-300 font-medium">
+                <p class="flex items-center justify-center gap-1.5 text-slate-300">
+                    <i class="fa-solid fa-code text-[11px] text-blue-400"></i>
+                    <span>Created by <strong class="text-white font-semibold">frandj99</strong> &amp; <strong class="text-sky-300 font-semibold">Gemini</strong></span>
+                </p>
+                <p class="flex items-center justify-center gap-1.5 text-amber-400/90">
+                    <i class="fa-solid fa-paintbrush text-[11px] text-amber-400"></i>
+                    <span>Logo by <strong class="text-amber-300 font-semibold">Mirco Magnani</strong></span>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
