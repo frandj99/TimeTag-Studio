@@ -98,7 +98,8 @@ try:
         version = tag.lstrip("vV")
     chosen = None
     for asset in data.get("assets") or []:
-        if str(asset.get("name") or "").lower().endswith(".zip") and asset.get("browser_download_url"):
+        aname = str(asset.get("name") or "").lower()
+        if aname.endswith(".zip") and "-slot.zip" not in aname and asset.get("browser_download_url"):
             chosen = asset["browser_download_url"]
             break
     dl_url = chosen or data.get("zipball_url") or dl_url

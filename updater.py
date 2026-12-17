@@ -45,21 +45,33 @@ def is_managed_install():
 
 
 def get_local_version_info(slot_dir=None):
-    """Reads version.json from the given slot directory (defaults to this module's folder)."""
-    base_dir = slot_dir or os.path.dirname(os.path.abspath(__file__))
-    vpath = os.path.join(base_dir, "version.json")
-    info = {"version": "2.4.0", "repo": DEFAULT_REPO}
-    if os.path.exists(vpath):
-        try:
-            with open(vpath, "r", encoding="utf-8") as f:
-                loaded = json.load(f)
-            if isinstance(loaded, dict):
-                if loaded.get("version"):
-                    info["version"] = str(loaded["version"]).lstrip("vV").strip()
-                if loaded.get("repo"):
-                    info["repo"] = str(loaded["repo"]).strip()
-        except Exception:
-            pass
+    """Reads version.json from the given slot directory (checks _MEIPASS and exe dir when frozen)."""
+    candidates = []
+    if slot_dir:
+        candidates.append(slot_dir)
+    else:
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            candidates.append(meipass)
+        if getattr(sys, "frozen", False):
+            candidates.append(os.path.dirname(os.path.abspath(sys.executable)))
+        candidates.append(os.path.dirname(os.path.abspath(__file__)))
+
+    info = {"version": "2.4.1", "repo": DEFAULT_REPO}
+    for base_dir in candidates:
+        vpath = os.path.join(base_dir, "version.json")
+        if os.path.exists(vpath):
+            try:
+                with open(vpath, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    if loaded.get("version"):
+                        info["version"] = str(loaded["version"]).lstrip("vV").strip()
+                    if loaded.get("repo"):
+                        info["repo"] = str(loaded["repo"]).strip()
+                    break
+            except Exception:
+                pass
     return info
 
 
@@ -187,7 +199,7 @@ def get_update_status():
     pending_ver = state_data.get("pending_version")
     if managed and pending_ver and effective_state in ("idle", "up_to_date"):
         pending_dir = os.path.join(app_home, state_data.get("pending_slot") or "")
-        if os.path.isfile(os.path.join(pending_dir, "app.py")):
+        if _slot_has_app(pending_dir):
             effective_state = "staged"
 
     latest_ver = _runtime_status.get("latest_version") or pending_ver or current_version
@@ -210,6 +222,24 @@ def get_update_status():
         "changelog": changelog,
         "error": _runtime_status.get("error"),
     }
+
+
+def _slot_has_app(slot_dir):
+    if not slot_dir or not os.path.isdir(slot_dir):
+        return False
+    exe_name = "TimeTagStudio.exe" if sys.platform == "win32" else "TimeTagStudio"
+    return (
+        os.path.isfile(os.path.join(slot_dir, exe_name))
+        or os.path.isfile(os.path.join(slot_dir, "app.py"))
+    )
+
+
+def _frozen_slot_asset_name():
+    if sys.platform == "win32":
+        return "windows-slot.zip"
+    if sys.platform == "darwin":
+        return "macos-slot.zip"
+    return "linux-slot.zip"
 
 
 def _file_sha256(filepath):
@@ -322,7 +352,7 @@ def check_and_stage_update(force=False, api_url_override=None):
             not force
             and state.get("pending_version") == remote_version
             and existing_pending
-            and os.path.isfile(os.path.join(app_home, existing_pending, "app.py"))
+            and _slot_has_app(os.path.join(app_home, existing_pending))
         ):
             _runtime_status["state"] = "staged"
             return get_update_status()
@@ -334,16 +364,30 @@ def check_and_stage_update(force=False, api_url_override=None):
         )
         inactive_slot = "slot_b" if active_slot == "slot_a" else "slot_a"
 
+        is_frozen = bool(getattr(sys, "frozen", False))
         download_url = None
-        for asset in release_data.get("assets") or []:
-            aname = str(asset.get("name") or "").lower()
-            if aname.endswith(".zip") and asset.get("browser_download_url"):
-                download_url = asset["browser_download_url"]
-                break
-        if not download_url:
-            download_url = release_data.get("zipball_url")
-        if not download_url:
-            raise RuntimeError("No downloadable zip archive found in release metadata.")
+        if is_frozen:
+            expected_suffix = _frozen_slot_asset_name()
+            for asset in release_data.get("assets") or []:
+                aname = str(asset.get("name") or "").lower()
+                if aname.endswith(expected_suffix) and asset.get("browser_download_url"):
+                    download_url = asset["browser_download_url"]
+                    break
+            if not download_url:
+                # No frozen slot zip published for this OS in this release; inform user without breaking binary slot
+                _runtime_status["preview_changelog"] = changelog_obj
+                _runtime_status["state"] = "update_available"
+                return get_update_status()
+        else:
+            for asset in release_data.get("assets") or []:
+                aname = str(asset.get("name") or "").lower()
+                if aname.endswith(".zip") and "-slot.zip" not in aname and asset.get("browser_download_url"):
+                    download_url = asset["browser_download_url"]
+                    break
+            if not download_url:
+                download_url = release_data.get("zipball_url")
+            if not download_url:
+                raise RuntimeError("No downloadable zip archive found in release metadata.")
 
         _runtime_status["state"] = "downloading"
         update_tmp_base = os.path.join(app_home, ".update_tmp")
@@ -363,43 +407,54 @@ def check_and_stage_update(force=False, api_url_override=None):
         _safe_extract_zip(zip_path, extract_dir)
         content_root = _find_extracted_root(extract_dir)
 
-        required_files = [
-            os.path.join(content_root, "app.py"),
-            os.path.join(content_root, "api.py"),
-            os.path.join(content_root, "web", "index.html"),
-        ]
-        for req_f in required_files:
-            if not os.path.isfile(req_f):
-                raise RuntimeError(f"Release archive missing required file: {os.path.relpath(req_f, content_root)}")
+        if is_frozen:
+            exe_name = "TimeTagStudio.exe" if sys.platform == "win32" else "TimeTagStudio"
+            if not os.path.isfile(os.path.join(content_root, exe_name)):
+                raise RuntimeError(f"Frozen slot archive missing executable: {exe_name}")
+        else:
+            required_files = [
+                os.path.join(content_root, "app.py"),
+                os.path.join(content_root, "api.py"),
+                os.path.join(content_root, "web", "index.html"),
+            ]
+            for req_f in required_files:
+                if not os.path.isfile(req_f):
+                    raise RuntimeError(f"Release archive missing required file: {os.path.relpath(req_f, content_root)}")
 
-        # Stamp release version metadata inside staged slot
+        # Stamp release version metadata inside staged slot (and _internal when frozen)
+        ver_payload = {"version": remote_version, "repo": repo}
         with open(os.path.join(content_root, "version.json"), "w", encoding="utf-8") as vf:
-            json.dump({"version": remote_version, "repo": repo}, vf, indent=2)
+            json.dump(ver_payload, vf, indent=2)
+        internal_dir = os.path.join(content_root, "_internal")
+        if os.path.isdir(internal_dir):
+            with open(os.path.join(internal_dir, "version.json"), "w", encoding="utf-8") as vf:
+                json.dump(ver_payload, vf, indent=2)
 
-        # Install/upgrade Python dependencies if requirements.txt changed
-        active_reqs = os.path.join(app_home, active_slot, "requirements.txt")
-        new_reqs = os.path.join(content_root, "requirements.txt")
-        if os.path.isfile(new_reqs) and _file_sha256(new_reqs) != _file_sha256(active_reqs):
-            _runtime_status["state"] = "installing_deps"
-            pip_res = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "pip",
-                    "install",
-                    "--quiet",
-                    "--disable-pip-version-check",
-                    "-r",
-                    new_reqs,
-                ],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=300,
-            )
-            if pip_res.returncode != 0:
-                err_tail = (pip_res.stderr or pip_res.stdout or "pip failed").strip()[-300:]
-                raise RuntimeError(f"Dependency update failed: {err_tail}")
+        # Install/upgrade Python dependencies if running from script mode and requirements.txt changed
+        if not is_frozen:
+            active_reqs = os.path.join(app_home, active_slot, "requirements.txt")
+            new_reqs = os.path.join(content_root, "requirements.txt")
+            if os.path.isfile(new_reqs) and _file_sha256(new_reqs) != _file_sha256(active_reqs):
+                _runtime_status["state"] = "installing_deps"
+                pip_res = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "pip",
+                        "install",
+                        "--quiet",
+                        "--disable-pip-version-check",
+                        "-r",
+                        new_reqs,
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    timeout=300,
+                )
+                if pip_res.returncode != 0:
+                    err_tail = (pip_res.stderr or pip_res.stdout or "pip failed").strip()[-300:]
+                    raise RuntimeError(f"Dependency update failed: {err_tail}")
 
         # Atomically replace inactive slot
         target_slot_dir = os.path.join(app_home, inactive_slot)
@@ -418,13 +473,19 @@ def check_and_stage_update(force=False, api_url_override=None):
             if os.path.exists(backup_slot_dir):
                 shutil.rmtree(backup_slot_dir, ignore_errors=True)
 
-        # Update top-level launcher.py cleanly if included
-        new_launcher = os.path.join(target_slot_dir, "launcher.py")
+        # Update top-level launcher if included
+        if is_frozen:
+            launcher_name = "launcher.exe" if sys.platform == "win32" else "launcher"
+        else:
+            launcher_name = "launcher.py"
+        new_launcher = os.path.join(target_slot_dir, launcher_name)
         if os.path.isfile(new_launcher):
-            fd, tmp_launcher = tempfile.mkstemp(prefix=".launcher_", suffix=".py", dir=app_home)
+            fd, tmp_launcher = tempfile.mkstemp(prefix=".launcher_", dir=app_home)
             os.close(fd)
             shutil.copyfile(new_launcher, tmp_launcher)
-            os.replace(tmp_launcher, os.path.join(app_home, "launcher.py"))
+            if sys.platform != "win32":
+                os.chmod(tmp_launcher, 0o755)
+            os.replace(tmp_launcher, os.path.join(app_home, launcher_name))
 
         state["pending_slot"] = inactive_slot
         state["pending_version"] = remote_version

@@ -21,8 +21,12 @@ import updater
 # Allow up to 100MB body size for high-resolution cover artwork and batch payloads
 BaseRequest.MEMFILE_MAX = 100 * 1024 * 1024
 
+def _resource_base():
+    return getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+
+
 app_server = Bottle()
-web_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
+web_dir = os.path.join(_resource_base(), 'web')
 
 pending_cli_files = []
 pywebview_window_ref = None
@@ -968,7 +972,7 @@ def api_update_ack_changelog():
     return {'success': True}
 
 
-icons_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons')
+icons_dir = os.path.join(_resource_base(), 'icons')
 
 @app_server.route('/icons/<filepath:path>')
 def server_icons(filepath):

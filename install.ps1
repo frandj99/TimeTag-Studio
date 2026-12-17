@@ -102,7 +102,7 @@ try {
         $releaseVersion = ($rel.tag_name -replace '^[vV]', '').Trim()
     }
     if ($rel.assets) {
-        $zipAsset = $rel.assets | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1
+        $zipAsset = $rel.assets | Where-Object { $_.name -match '\.zip$' -and $_.name -notmatch '-slot\.zip$' } | Select-Object -First 1
         if ($zipAsset -and $zipAsset.browser_download_url) {
             $downloadUrl = $zipAsset.browser_download_url
         }

@@ -1,15 +1,27 @@
 import os
+import sys
 import json
 import copy
 
 
 def get_data_dir():
-    """Returns persistent user data directory (TIMETAG_APP_HOME in managed A/B installs, else script dir)."""
+    """Returns persistent user data directory (TIMETAG_APP_HOME, frozen per-user dir, or dev script dir)."""
     app_home = os.environ.get("TIMETAG_APP_HOME", "").strip()
     if app_home:
         abs_home = os.path.abspath(app_home)
         os.makedirs(abs_home, exist_ok=True)
         return abs_home
+    if getattr(sys, "frozen", False):
+        if sys.platform == "win32":
+            base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+            data_dir = os.path.join(base, "TimeTagStudio")
+        elif sys.platform == "darwin":
+            data_dir = os.path.expanduser("~/Library/Application Support/TimeTagStudio")
+        else:
+            xdg = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+            data_dir = os.path.join(xdg, "timetag-studio")
+        os.makedirs(data_dir, exist_ok=True)
+        return data_dir
     return os.path.dirname(os.path.abspath(__file__))
 
 

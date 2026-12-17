@@ -1,15 +1,247 @@
-name: Publish Release
+name: Build & Publish Release
 
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Optional tag version override (e.g. v2.4.1)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
 
 jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build Windows binaries (App + A/B Launcher)
+        run: |
+          pyinstaller --onedir --windowed --noconfirm --clean `
+            --name TimeTagStudio `
+            --icon icons/TimeTag_Logo.ico `
+            --add-data "web;web" `
+            --add-data "icons;icons" `
+            --add-data "version.json;." `
+            --collect-all webview `
+            --collect-all pythonnet `
+            --collect-all clr_loader `
+            --collect-all miniaudio `
+            --collect-all bottle `
+            app.py
+
+          pyinstaller --onefile --windowed --noconfirm --clean `
+            --name launcher `
+            --icon icons/TimeTag_Logo.ico `
+            launcher.py
+
+      - name: Package Windows A/B Slot Archive & Inno Setup Installer
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag_name }}"
+          if (-not $tag) { $tag = "${{ github.ref_name }}" }
+          $ver = ($tag -replace '^[vV]', '').Trim()
+          if (-not $ver -or $ver -eq 'main') {
+            $ver = (Get-Content version.json -Raw | ConvertFrom-Json).version
+          }
+
+          New-Item -ItemType Directory -Force -Path dist/slot_stage, dist/installer | Out-Null
+          Copy-Item -Path "dist/TimeTagStudio/*" -Destination "dist/slot_stage" -Recurse -Force
+          Copy-Item -Path "dist/launcher.exe" -Destination "dist/slot_stage/launcher.exe" -Force
+          Compress-Archive -Path "dist/slot_stage/*" -DestinationPath "dist/installer/TimeTagStudio-windows-slot.zip" -Force
+
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DMyAppVersion=$ver" "packaging/windows/timetag_setup.iss"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: dist/installer/*
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Generate macOS .icns icon
+        run: |
+          mkdir -p build/TimeTagStudio.iconset
+          sips -z 16 16     web/icons/logo512.png --out build/TimeTagStudio.iconset/icon_16x16.png
+          sips -z 32 32     web/icons/logo512.png --out build/TimeTagStudio.iconset/icon_16x16@2x.png
+          sips -z 32 32     web/icons/logo512.png --out build/TimeTagStudio.iconset/icon_32x32.png
+          sips -z 64 64     web/icons/logo512.png --out build/TimeTagStudio.iconset/icon_32x32@2x.png
+          sips -z 128 128   web/icons/logo512.png --out build/TimeTagStudio.iconset/icon_128x128.png
+          sips -z 256 256   web/icons/logo512.png --out build/TimeTagStudio.iconset/icon_128x128@2x.png
+          sips -z 256 256   web/icons/logo512.png --out build/TimeTagStudio.iconset/icon_256x256.png
+          sips -z 512 512   web/icons/logo512.png --out build/TimeTagStudio.iconset/icon_256x256@2x.png
+          sips -z 512 512   web/icons/logo512.png --out build/TimeTagStudio.iconset/icon_512x512.png
+          cp web/icons/logo512.png build/TimeTagStudio.iconset/icon_512x512@2x.png
+          iconutil -c icns build/TimeTagStudio.iconset -o build/TimeTagStudio.icns
+
+      - name: Build macOS .app & .dmg
+        run: |
+          VER="${{ github.event.inputs.tag_name }}"
+          if [ -z "$VER" ]; then VER="${{ github.ref_name }}"; fi
+          VER="${VER#v}"
+          if [ -z "$VER" ] || [ "$VER" = "main" ]; then
+            VER="$(python -c "import json; print(json.load(open('version.json'))['version'])")"
+          fi
+          ARCH="$(uname -m)"
+
+          pyinstaller --onedir --windowed --noconfirm --clean \
+            --name "TimeTag Studio" \
+            --icon build/TimeTagStudio.icns \
+            --osx-bundle-identifier com.frandj99.timetagstudio \
+            --add-data "web:web" \
+            --add-data "icons:icons" \
+            --add-data "version.json:." \
+            --collect-all webview \
+            --collect-all miniaudio \
+            --collect-all bottle \
+            app.py
+
+          mkdir -p dist/dmg_stage dist/installer
+          cp -R "dist/TimeTag Studio.app" dist/dmg_stage/
+          ln -s /Applications dist/dmg_stage/Applications
+
+          hdiutil create -volname "TimeTag Studio" \
+            -srcfolder dist/dmg_stage \
+            -ov -format UDZO \
+            "dist/installer/TimeTagStudio-${VER}-macOS-${ARCH}.dmg"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-installer
+          path: dist/installer/*.dmg
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux GTK / WebKit2GTK dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 pkg-config libgirepository1.0-dev libcairo2-dev
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python packages & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt PyGObject pyinstaller
+
+      - name: Build Linux binary, .tar.gz, and .deb package
+        run: |
+          VER="${{ github.event.inputs.tag_name }}"
+          if [ -z "$VER" ]; then VER="${{ github.ref_name }}"; fi
+          VER="${VER#v}"
+          if [ -z "$VER" ] || [ "$VER" = "main" ]; then
+            VER="$(python -c "import json; print(json.load(open('version.json'))['version'])")"
+          fi
+
+          pyinstaller --onedir --noconfirm --clean \
+            --name TimeTagStudio \
+            --add-data "web:web" \
+            --add-data "icons:icons" \
+            --add-data "version.json:." \
+            --collect-all webview \
+            --collect-all miniaudio \
+            --collect-all bottle \
+            app.py
+
+          mkdir -p dist/installer
+          tar -czf "dist/installer/TimeTagStudio-${VER}-Linux-x86_64.tar.gz" -C dist TimeTagStudio
+
+          DEB_ROOT="build/deb_pkg"
+          mkdir -p "${DEB_ROOT}/DEBIAN" \
+                   "${DEB_ROOT}/opt/timetag-studio" \
+                   "${DEB_ROOT}/usr/bin" \
+                   "${DEB_ROOT}/usr/share/applications" \
+                   "${DEB_ROOT}/usr/share/icons/hicolor/512x512/apps"
+
+          cp -R dist/TimeTagStudio/. "${DEB_ROOT}/opt/timetag-studio/"
+          ln -s /opt/timetag-studio/TimeTagStudio "${DEB_ROOT}/usr/bin/timetag-studio"
+          cp web/icons/logo512.png "${DEB_ROOT}/usr/share/icons/hicolor/512x512/apps/timetag-studio.png"
+
+          python - "$DEB_ROOT" "$VER" << 'PYEOF'
+          import os, sys
+          deb_root, ver = sys.argv[1], sys.argv[2]
+          desktop = (
+              "[Desktop Entry]\n"
+              "Name=TimeTag Studio\n"
+              "Comment=High-Performance Audio Metadata & Library Manager\n"
+              "Exec=/usr/bin/timetag-studio %F\n"
+              "Icon=timetag-studio\n"
+              "Terminal=false\n"
+              "Type=Application\n"
+              "Categories=AudioVideo;Audio;Music;\n"
+              "MimeType=audio/mpeg;audio/flac;audio/wav;audio/mp4;audio/ogg;audio/aac;\n"
+          )
+          control = (
+              "Package: timetag-studio\n"
+              f"Version: {ver}\n"
+              "Section: sound\n"
+              "Priority: optional\n"
+              "Architecture: amd64\n"
+              "Maintainer: frandj99\n"
+              "Depends: python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1 | gir1.2-webkit2-4.0\n"
+              "Recommends: ffmpeg\n"
+              "Description: High-performance audio metadata editor and spectrogram inspector\n"
+          )
+          with open(os.path.join(deb_root, "usr/share/applications/timetag-studio.desktop"), "w", encoding="utf-8", newline="\n") as f:
+              f.write(desktop)
+          with open(os.path.join(deb_root, "DEBIAN/control"), "w", encoding="utf-8", newline="\n") as f:
+              f.write(control)
+          PYEOF
+
+          dpkg-deb --build "${DEB_ROOT}" "dist/installer/TimeTagStudio-${VER}-Linux-amd64.deb"
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-installers
+          path: dist/installer/*
+
   release:
+    needs: [build-windows, build-macos, build-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -17,12 +249,21 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Create GitHub Release
+      - name: Download all OS installers
+        uses: actions/download-artifact@v4
+        with:
+          path: release_assets
+          merge-multiple: true
+
+      - name: Create or Update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if ! gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+            gh release upload "${{ github.ref_name }}" release_assets/* --clobber
+          else
             gh release create "${{ github.ref_name }}" \
+              release_assets/* \
               --title "TimeTag Studio ${{ github.ref_name }}" \
               --generate-notes
           fi

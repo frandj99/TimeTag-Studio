@@ -13,9 +13,15 @@ EXTENSIONS = [".mp3", ".flac", ".wav", ".m4a", ".alac", ".aac", ".ogg", ".opus"]
 def get_app_py_path():
     app_home = os.environ.get("TIMETAG_APP_HOME", "").strip()
     if app_home:
-        launcher_py = os.path.join(os.path.abspath(app_home), "launcher.py")
+        abs_home = os.path.abspath(app_home)
+        launcher_exe = os.path.join(abs_home, "launcher.exe")
+        if os.path.isfile(launcher_exe):
+            return launcher_exe
+        launcher_py = os.path.join(abs_home, "launcher.py")
         if os.path.isfile(launcher_py):
             return launcher_py
+    if getattr(sys, "frozen", False):
+        return sys.executable
     base_dir = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(base_dir, "app.py")
 
@@ -25,9 +31,11 @@ def get_launcher_exe():
     return pythonw if os.path.exists(pythonw) else sys.executable
 
 def get_command_string():
+    target = get_app_py_path()
+    if target.lower().endswith(".exe"):
+        return f'"{target}" "%1"'
     launcher = get_launcher_exe()
-    app_py = get_app_py_path()
-    return f'"{launcher}" "{app_py}" "%1"'
+    return f'"{launcher}" "{target}" "%1"'
 
 def get_sendto_shortcut_path():
     appdata = os.environ.get('APPDATA', '')
@@ -39,7 +47,7 @@ def get_sendto_shortcut_path():
     return os.path.join(sendto_dir, "TimeTag Studio.lnk")
 
 def get_icon_source():
-    app_dir = os.path.dirname(os.path.abspath(__file__))
+    app_dir = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
     ico_path = os.path.join(app_dir, "icons", "TimeTag_Logo.ico")
     if os.path.exists(ico_path):
         return ico_path

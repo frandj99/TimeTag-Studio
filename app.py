@@ -30,13 +30,14 @@ if sys.stderr is None:
 # Suppress pywebview debug logs
 logging.getLogger('pywebview').setLevel(logging.CRITICAL)
 
-# Include user site-packages when running outside a venv
-try:
-    user_site = site.getusersitepackages()
-    if user_site and os.path.exists(user_site):
-        site.addsitedir(user_site)
-except Exception:
-    pass
+# Include user site-packages when running outside a venv/frozen bundle
+if not getattr(sys, 'frozen', False):
+    try:
+        user_site = site.getusersitepackages()
+        if user_site and os.path.exists(user_site):
+            site.addsitedir(user_site)
+    except Exception:
+        pass
 
 from bottle import run, ServerAdapter
 from api import app_server
@@ -335,10 +336,13 @@ def main():
 
     window.events.closed += on_closed
 
+    def _resource_base():
+        return getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+
     cache_dir = os.path.join(settings.get_data_dir(), '.webview_cache')
-    app_icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons', 'TimeTag_Logo.ico')
+    app_icon = os.path.join(_resource_base(), 'icons', 'TimeTag_Logo.ico')
     if not os.path.exists(app_icon):
-        app_icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons', 'app_icon.ico')
+        app_icon = os.path.join(_resource_base(), 'icons', 'app_icon.ico')
     if os.path.exists(app_icon):
         webview._state['icon'] = os.path.abspath(app_icon)
 

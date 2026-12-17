@@ -1,0 +1,11 @@
+{
+  "active_slot": "slot_a",
+  "previous_slot": null,
+  "pending_slot": null,
+  "pending_version": null,
+  "pending_changelog": null,
+  "just_updated": false,
+  "just_updated_changelog": null,
+  "boot_pending_verification": false,
+  "last_checked_at": 0
+}
