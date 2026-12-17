@@ -152,20 +152,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Linux GTK / WebKit2GTK dependencies
+      - name: Install Linux GTK / WebKit2GTK & Python dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 pkg-config libgirepository1.0-dev libcairo2-dev
+          sudo apt-get install -y python3-venv python3-pip python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install Python packages & PyInstaller
+      - name: Set up venv with system PyGObject & install Python packages
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt PyGObject pyinstaller
+          /usr/bin/python3 -m venv --system-site-packages .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements.txt pyinstaller
+          .venv/bin/python -c "import gi; gi.require_version('Gtk', '3.0'); gi.require_version('WebKit2', '4.1'); from gi.repository import Gtk, WebKit2; print('GTK/WebKit2 OK')"
 
       - name: Build Linux binary, .tar.gz, and .deb package
         run: |
@@ -173,11 +170,12 @@ jobs:
           if [ -z "$VER" ]; then VER="${{ github.ref_name }}"; fi
           VER="${VER#v}"
           if [ -z "$VER" ] || [ "$VER" = "main" ]; then
-            VER="$(python -c "import json; print(json.load(open('version.json'))['version'])")"
+            VER="$(.venv/bin/python -c "import json; print(json.load(open('version.json'))['version'])")"
           fi
 
-          pyinstaller --onedir --noconfirm --clean \
+          .venv/bin/pyinstaller --onedir --noconfirm --clean \
             --name TimeTagStudio \
+            --hidden-import=gi \
             --add-data "web:web" \
             --add-data "icons:icons" \
             --add-data "version.json:." \
@@ -200,7 +198,7 @@ jobs:
           ln -s /opt/timetag-studio/TimeTagStudio "${DEB_ROOT}/usr/bin/timetag-studio"
           cp web/icons/logo512.png "${DEB_ROOT}/usr/share/icons/hicolor/512x512/apps/timetag-studio.png"
 
-          python - "$DEB_ROOT" "$VER" << 'PYEOF'
+          .venv/bin/python - "$DEB_ROOT" "$VER" << 'PYEOF'
           import os, sys
           deb_root, ver = sys.argv[1], sys.argv[2]
           desktop = (
