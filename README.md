@@ -77,7 +77,13 @@ Pre-built standalone packages are published automatically on the [**Latest GitHu
 | **Linux (Debian/Ubuntu)** | `TimeTagStudio-<version>-Linux-amd64.deb` | Install with `sudo apt install ./TimeTagStudio-<version>-Linux-amd64.deb` |
 | **Linux (Portable)** | `TimeTagStudio-<version>-Linux-x86_64.tar.gz` | Extract and run `./TimeTagStudio/TimeTagStudio` |
 
-> **Unsigned open-source binary note**: Because these community builds are not code-signed with paid commercial certificates, Windows SmartScreen may show *"More info → Run anyway"* and macOS Gatekeeper may require *Right-click → Open* on first launch.
+> **Unsigned open-source binary note**: Because these community builds are not code-signed with paid commercial certificates:
+> - **Windows**: SmartScreen may show *"More info → Run anyway"*.
+> - **macOS**: Gatekeeper may require *Right-click → Open* on first launch, or clearing the download quarantine flag in Terminal:
+>   ```bash
+>   xattr -cr "/Applications/TimeTag Studio.app"
+>   ```
+> - If an app ever fails to start, a diagnostic `crash.log` is written to `~/Library/Application Support/TimeTagStudio/crash.log` (macOS) or `%LOCALAPPDATA%\TimeTagStudio\crash.log` (Windows).
 
 ---
 

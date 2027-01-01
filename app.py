@@ -239,8 +239,53 @@ MUTEX_NAME = "Local\\TimeTagStudio_SingleInstance_Mutex_v1"
 _single_instance_mutex = None
 _posix_lock_file = None
 
+def _resource_base():
+    return getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+
+
+def _write_crash_log(exc_text):
+    try:
+        log_path = os.path.join(settings.get_data_dir(), 'crash.log')
+        with open(log_path, 'a', encoding='utf-8') as f:
+            f.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} ({sys.platform}) ===\n{exc_text}\n")
+    except Exception:
+        pass
+
+
+def _run_smoke_test():
+    """Verifies bundled resources and platform GUI imports (used by CI builds)."""
+    base = _resource_base()
+    for rel in (os.path.join('web', 'index.html'), os.path.join('icons', 'Selection.svg'), 'version.json'):
+        full = os.path.join(base, rel)
+        if not os.path.isfile(full):
+            raise FileNotFoundError(f"Missing bundled resource: {full}")
+
+    import api  # noqa: F401
+    import audio_engine  # noqa: F401
+    import spectrogram  # noqa: F401
+
+    if sys.platform == 'darwin':
+        import objc  # noqa: F401
+        import AppKit  # noqa: F401
+        import Foundation  # noqa: F401
+        import WebKit  # noqa: F401
+        import UniformTypeIdentifiers  # noqa: F401
+        from PyObjCTools import AppHelper  # noqa: F401
+        import webview.platforms.cocoa  # noqa: F401
+    elif sys.platform == 'win32':
+        import webview.platforms.edgechromium  # noqa: F401
+    else:
+        import gi  # noqa: F401
+
+    print("SMOKE_TEST_OK", flush=True)
+
+
 def main():
     global _single_instance_mutex, _posix_lock_file
+    if '--smoke-test' in sys.argv:
+        _run_smoke_test()
+        sys.exit(0)
+
     cli_paths = [os.path.abspath(p) for p in sys.argv[1:] if os.path.exists(p)]
 
     if sys.platform == 'win32':
@@ -336,20 +381,20 @@ def main():
 
     window.events.closed += on_closed
 
-    def _resource_base():
-        return getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
-
     cache_dir = os.path.join(settings.get_data_dir(), '.webview_cache')
-    app_icon = os.path.join(_resource_base(), 'icons', 'TimeTag_Logo.ico')
-    if not os.path.exists(app_icon):
-        app_icon = os.path.join(_resource_base(), 'icons', 'app_icon.ico')
-    if os.path.exists(app_icon):
-        webview._state['icon'] = os.path.abspath(app_icon)
+    app_icon = None
+    if sys.platform != 'darwin':
+        cand_icon = os.path.join(_resource_base(), 'icons', 'TimeTag_Logo.ico')
+        if not os.path.exists(cand_icon):
+            cand_icon = os.path.join(_resource_base(), 'icons', 'app_icon.ico')
+        if os.path.exists(cand_icon):
+            app_icon = os.path.abspath(cand_icon)
+            webview._state['icon'] = app_icon
 
     def on_shown():
         updater.mark_boot_healthy()
         try:
-            if sys.platform == 'win32' and os.path.exists(app_icon):
+            if sys.platform == 'win32' and app_icon and os.path.exists(app_icon):
                 hwnd = None
                 if hasattr(window, 'native') and window.native:
                     hwnd = int(window.native.Handle)
@@ -371,7 +416,16 @@ def main():
             pass
 
     window.events.shown += on_shown
-    webview.start(debug=False, storage_path=cache_dir, icon=app_icon if os.path.exists(app_icon) else None)
+    webview.start(debug=False, storage_path=cache_dir, icon=app_icon)
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException:
+        import traceback
+        tb = traceback.format_exc()
+        _write_crash_log(tb)
+        sys.stderr.write(tb)
+        raise

@@ -51,6 +51,12 @@ jobs:
             --icon icons/TimeTag_Logo.ico `
             launcher.py
 
+          $p = Start-Process -FilePath "dist/TimeTagStudio/TimeTagStudio.exe" -ArgumentList "--smoke-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            throw "Windows TimeTagStudio.exe smoke test failed with exit code $($p.ExitCode)"
+          }
+          Write-Host "Windows smoke test PASSED"
+
       - name: Package Windows A/B Slot Archive & Inno Setup Installer
         shell: pwsh
         run: |
@@ -126,13 +132,41 @@ jobs:
             --add-data "web:web" \
             --add-data "icons:icons" \
             --add-data "version.json:." \
+            --hidden-import webview.platforms.cocoa \
+            --hidden-import proxy_tools \
             --collect-all webview \
+            --collect-all objc \
+            --collect-all AppKit \
+            --collect-all Foundation \
+            --collect-all WebKit \
+            --collect-all Cocoa \
+            --collect-all PyObjCTools \
+            --collect-all UniformTypeIdentifiers \
+            --collect-all Quartz \
+            --collect-all Security \
             --collect-all miniaudio \
             --collect-all bottle \
             app.py
 
+          PLIST="dist/TimeTag Studio.app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VER}" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string ${VER}" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VER}" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${VER}" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :NSHighResolutionCapable true" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Add :NSHighResolutionCapable bool true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :NSAppTransportSecurity" "$PLIST" >/dev/null 2>&1 || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$PLIST"
+
+          codesign --force --deep --sign - "dist/TimeTag Studio.app"
+          codesign --verify --deep --strict "dist/TimeTag Studio.app"
+
+          "dist/TimeTag Studio.app/Contents/MacOS/TimeTag Studio" --smoke-test
+
           mkdir -p dist/dmg_stage dist/installer
-          cp -R "dist/TimeTag Studio.app" dist/dmg_stage/
+          ditto "dist/TimeTag Studio.app" "dist/dmg_stage/TimeTag Studio.app"
           ln -s /Applications dist/dmg_stage/Applications
 
           hdiutil create -volname "TimeTag Studio" \
@@ -183,6 +217,8 @@ jobs:
             --collect-all miniaudio \
             --collect-all bottle \
             app.py
+
+          ./dist/TimeTagStudio/TimeTagStudio --smoke-test
 
           mkdir -p dist/installer
           tar -czf "dist/installer/TimeTagStudio-${VER}-Linux-x86_64.tar.gz" -C dist TimeTagStudio
