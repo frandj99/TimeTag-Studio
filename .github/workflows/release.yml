@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build-windows:
@@ -83,6 +84,7 @@ jobs:
         with:
           name: windows-installers
           path: dist/installer/*
+          retention-days: 1
 
   build-macos:
     runs-on: macos-latest
@@ -179,6 +181,7 @@ jobs:
         with:
           name: macos-installer
           path: dist/installer/*.dmg
+          retention-days: 1
 
   build-linux:
     runs-on: ubuntu-latest
@@ -272,6 +275,7 @@ jobs:
         with:
           name: linux-installers
           path: dist/installer/*
+          retention-days: 1
 
   release:
     needs: [build-windows, build-macos, build-linux]
@@ -301,3 +305,13 @@ jobs:
               --title "TimeTag Studio ${{ github.ref_name }}" \
               --generate-notes
           fi
+
+      - name: Clean up temporary workflow artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ARTIFACT_IDS=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[].id')
+          for id in $ARTIFACT_IDS; do
+            echo "Deleting temporary artifact ID: $id"
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${id}" || true
+          done
